@@ -38,11 +38,14 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
 
   // 1) 스캔한 창을 누르면 폭·높이 입력이 뜬다
   let win = null;
-  for (const op of room.openings.filter((o) => o.type === "window")) {
+  for (const op of [1, 2, 3].flatMap(() => room.openings.filter((o) => o.type === "window"))) { // 3D가 다 뜨기 전일 수 있어 몇 번 돈다
+    if (win) break;
     const [xz, y] = at(op);
-    await page.mouse.click(...(await toScreen(xz, y))); await page.waitForTimeout(700);
+    const pt = await toScreen(xz, y);
+    if (!(pt[0] > 340 && pt[0] < 1400 && pt[1] > 230 && pt[1] < 860)) continue; // 화면 밖에 있는 창은 넘어간다
+    await page.mouse.click(...pt); await page.waitForTimeout(700);
     if (await sizing()) { win = op; break; }
-    await page.mouse.click(5, 5); await page.waitForTimeout(300);
+    await page.waitForTimeout(1500);
   }
   check("창을 누르면 폭 입력이 뜬다", !!win, win?.opening_id);
   if (win) {
