@@ -61,6 +61,9 @@ const postj = (p, body) => j(p, { method: "POST", headers: { "content-type": "ap
   const refs = (sent?.objects || []).map((o) => o.ref);
   check("놓은 것 셋이 목록에 있다", ids.every((id) => refs.includes(id)), refs.join(","));
   check("공유기도 목록에 있다", refs.includes("router"));
+  const fr = sent?.frame || [];
+  const vw = await page.$eval("#viewer canvas", (c) => c.clientWidth / c.clientHeight);
+  check("3D 화면 비율 그대로 찍는다", fr.length === 4 && Math.abs(((fr[2] - fr[0]) * 1536) / ((fr[3] - fr[1]) * 1024) - vw) < 0.03, `${JSON.stringify(fr)} vs ${vw.toFixed(3)}`);
   check("자리는 0~1 상자", (sent?.objects || []).every((o) => o.box.length === 4 && o.box.every((v) => v >= 0 && v <= 1) && o.box[2] > o.box[0]));
   if (sent?.image) {
     fs.writeFileSync(path.join(OUT, "sent-objects.json"), JSON.stringify(sent.objects, null, 1));

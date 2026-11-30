@@ -13,6 +13,7 @@ from .photoreal_words import (
     DECOR_WORDS,
     SCAN_WORDS,
     STRUCTURE,
+    band_words,
     fix_words,
     product_words,
     scene_words,
@@ -196,7 +197,8 @@ class PhotorealMixin:
 
     def photoreal(self, pid: str, image: str, mask: str, spot: str | None = None, camera: dict | None = None,
                   products: list[dict] | None = None, daylight: dict | None = None,
-                  objects: list[dict] | None = None) -> dict:
+                  objects: list[dict] | None = None, frame: list[float] | None = None) -> dict:
+        """frame = 3:2 판 안에서 화면에 보이던 자리 (0~1). 주면 AI 그림을 그 자리만 잘라 3D 화면 비율 그대로 돌려준다"""
         from .service import Invalid
 
         p = self.get_project(pid)
@@ -207,10 +209,13 @@ class PhotorealMixin:
             raise Invalid(str(e)) from None
         if spot is not None and not SPOT_RE.match(spot):
             raise Invalid("들르는 곳 이름이 올바르지 않아요")
+        crop = self._frame_px(frame)
+        if frame is not None and crop is None:
+            raise Invalid("화면 자리가 올바르지 않아요")
         t = time.time()
         sun = self._photo_sun(p, daylight)  # 채광 화면의 그 시각 해 (AI 글에도, Blender 빛에도 같은 해)
         try:
-            out, wrong = self._ai_photo(pid, p, view, m, spot, t, camera, products, sun, objects)
+            out, wrong = self._ai_photo(pid, p, view, m, spot, t, camera, products, sun, objects, crop)
             model = photoreal.MODEL
             if wrong:  # 두 번 그려도 3D와 다르다: 서버 Blender가 치수 그대로 그린 것을 낸다 (못 그리면 덜 틀린 AI 그림)
                 bl = self._blender_photo(pid, camera, t, sun[0] if sun else None) if camera else None
@@ -222,6 +227,8 @@ class PhotorealMixin:
             if out is None:
                 raise
             model = "blender"
+        if crop and model != "blender":  # Blender는 제 비율로 그린다
+            out, view = out.crop(crop), view.crop(crop)
         if spot:
             return {**self._save_spot(pid, spot, out, int(p.get("version", 0)), int(t)), "model": model}
         path = self.pdir(pid) / "scene" / "photoreal.png"
@@ -229,6 +236,17 @@ class PhotorealMixin:
         out.save(path, "PNG")
         view.save(path.with_name("photoreal_in.png"), "PNG")  # 결과가 이상할 때 AI에 보낸 화면과 견줘 보려고 (웹에는 안 나감)
         return {"url": f"/api/projects/{pid}/files/photoreal.png?v={int(t)}", "model": model}
+
+    @staticmethod
+    def _frame_px(frame) -> tuple[int, int, int, int] | None:
+        """화면 자리 (0~1) → 픽셀 상자. 판 전체거나 너무 작거나 이상하면 None"""
+        if frame is None:
+            return None
+        W, H = photoreal.SIZE
+        x0, y0, x1, y1 = (round(v * n) for v, n in zip(frame, (W, H, W, H)))
+        if not (0 <= x0 < x1 <= W and 0 <= y0 < y1 <= H) or x1 - x0 < W * 0.3 or y1 - y0 < H * 0.3:
+            return None
+        return x0, y0, x1, y1
 
     def _checker(self):
         if self.photo_checker is not None:
@@ -238,7 +256,7 @@ class PhotorealMixin:
         return photoreal_check.check if self.image_client is None else None  # 테스트에서 가짜 AI만 끼웠으면 견줘 보지 않는다
 
     def _ai_photo(self, pid: str, p: dict, view, m, spot: str | None, t: float, camera=None, products=None, sun=None,
-                  objects=None):
+                  objects=None, crop=None):
         """→ (사진, 남은 틀린 것). 3D와 견줘 보고 틀린 게 있으면 그걸 짚어 한 번 더 그린다"""
         client = self.image_client or photoreal.default_client()  # 키 없으면 Unavailable
         logs = self.__dict__.setdefault("_photo_log", defaultdict(deque))  # 서버 하나에 하나 (재시작하면 초기화)
@@ -255,6 +273,7 @@ class PhotorealMixin:
             "Keep the wall and floor colors close to the 3D view." if fin else "",
             sun_words(sun[0], camera, sun[1], sun[2]) if sun else "",
             scene_words(len(lines)) if objects is not None else "",
+            band_words(crop, photoreal.SIZE) if crop else "",
             *lines] if x)
         check = self._checker()
         tries: list[dict] = []

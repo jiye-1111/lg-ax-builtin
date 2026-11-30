@@ -1658,15 +1658,32 @@ export function makeViewer(el, handlers = {}) {
       const hide = (o) => { if (o?.visible) { o.visible = false; hidden.push(o); } };
       [overlay, wifiLayer.group, ghost, need, walkersG, starter, grid, rotRing, stretchG, carveG].forEach(hide); // 채광·와이파이·동선 표시와 고르기 손잡이는 빼고
       products.traverse((o) => { if (o.userData.verdictPlate || o.isLineSegments) hide(o); });
+      // 화면에 보이는 그대로(같은 비율·같은 구도)를 찍고, 이미지 AI가 받는 3:2 판 가운데에 둔다. 남는 위아래(또는 양옆)는
+      // 바탕색으로 채우고, 서버가 결과를 이 자리(frame)만 잘라 돌려준다
+      const cw = aspect >= W / H ? W : Math.round(H * aspect), ch = aspect >= W / H ? Math.round(W / aspect) : H;
+      const ox = Math.round((W - cw) / 2), oy = Math.round((H - ch) / 2);
+      const onBoard = (fill) => {
+        const c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d");
+        g.drawImage(renderer.domElement, 0, 0, cw, ch, ox, oy, cw, ch);
+        if (fill === "edge") { // 바탕색: 찍은 그림의 왼쪽 위 구석 색 (톤 매핑 뒤 색)
+          const [r, gg, b] = g.getImageData(ox + 2, oy + 2, 1, 1).data;
+          fill = `rgb(${r},${gg},${b})`;
+        }
+        g.fillStyle = fill;
+        if (oy > 0) { g.fillRect(0, 0, W, oy); g.fillRect(0, oy + ch, W, H - oy - ch); }
+        if (ox > 0) { g.fillRect(0, 0, ox, H); g.fillRect(ox + cw, 0, W - ox - cw, H); }
+        return c.toDataURL("image/png");
+      };
+      const toBoard = (b) => [(ox + b[0] * cw) / W, (oy + b[1] * ch) / H, (ox + b[2] * cw) / W, (oy + b[3] * ch) / H].map((n) => Math.round(n * 1e4) / 1e4);
       renderer.setPixelRatio(1); composer.setPixelRatio(1);
-      renderer.setSize(W, H, false); composer.setSize(W, H);
-      cam.aspect = W / H; cam.updateProjectionMatrix();
+      renderer.setSize(cw, ch, false); composer.setSize(cw, ch);
+      cam.updateProjectionMatrix();
       let image, mask, boxes = [], objects = [];
       try {
         composer.render();
-        image = renderer.domElement.toDataURL("image/png");
-        boxes = productBoxes();
-        objects = objectBoxes();
+        image = onBoard("edge");
+        boxes = productBoxes().map((x) => ({ ...x, box: toBoard(x.box) }));
+        objects = objectBoxes().map((x) => ({ ...x, box: toBoard(x.box) }));
         const black = new THREE.MeshBasicMaterial({ color: 0x000000 }), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
         const lgOf = (o) => { for (let q = o; q && q !== scene; q = q.parent) if (q.parent === products) return !!q.userData.sku && !q.userData.sku.startsWith("decor:"); return false; };
         const swapped = [];
@@ -1682,7 +1699,7 @@ export function makeViewer(el, handlers = {}) {
         const bg = scene.background, tm = renderer.toneMapping;
         scene.background = new THREE.Color(0x000000); renderer.toneMapping = THREE.NoToneMapping;
         renderer.render(scene, cam);
-        mask = renderer.domElement.toDataURL("image/png");
+        mask = onBoard("#000");
         swapped.forEach(([o, m]) => (o.material = m));
         scene.background = bg; renderer.toneMapping = tm;
         black.dispose(); white.dispose();
@@ -1692,7 +1709,8 @@ export function makeViewer(el, handlers = {}) {
         cam.aspect = aspect; cam.updateProjectionMatrix();
         renderer.setSize(size.x, size.y); composer.setSize(size.x, size.y);
       }
-      return { image, mask, products: boxes, objects };
+      const frame = [ox / W, oy / H, (ox + cw) / W, (oy + ch) / H].map((n) => Math.round(n * 1e4) / 1e4);
+      return { image, mask, products: boxes, objects, frame };
     },
     /** 첫 화면 카드에 쓰는 작은 미리보기 (지금 시점, JPEG). 표시용 선·사람은 빼고 찍는다 */
     thumb(W = 480, H = 320) {

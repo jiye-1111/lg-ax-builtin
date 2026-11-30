@@ -175,3 +175,18 @@ def test_photo_realism_words_but_no_staging(c, svc, pid, scene):
     p = svc.image_client.prompts[-1]
     assert "not a render" in p and "no styling" in p and "no leaf or curtain shadows" in p
     assert "plants" in p  # 식물·소품도 더하지 않는다
+
+
+def test_wide_screen_comes_back_in_the_same_shape(c, svc, pid, scene):
+    # 화면이 가로로 길면 웹이 3:2 판 가운데에 두고 위아래를 바탕색으로 채운다. 돌려줄 때는 그 자리만
+    frame = [0, 0.2, 1, 0.8]
+    r = c.post(f"/api/projects/{pid}/photoreal", json=shot(objects=scene, frame=frame))
+    assert r.status_code == 200, r.text
+    got = Image.open(io.BytesIO(c.get(r.json()["url"]).content))
+    assert got.size == (W, round(H * 0.8) - round(H * 0.2))
+    assert "padding" in svc.image_client.prompts[-1] and "above y 20%" in svc.image_client.prompts[-1]
+
+
+def test_odd_frames_are_rejected(c, svc, pid):
+    for bad in ([0, 0, 0.1, 0.1], [0.5, 0.5, 0.2, 0.9], [0, 0, 2, 1], [0, 0, 1]):
+        assert c.post(f"/api/projects/{pid}/photoreal", json=shot(frame=bad)).status_code in (400, 422), bad

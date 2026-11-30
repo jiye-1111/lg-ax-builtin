@@ -167,3 +167,17 @@ def fix_words(problems: list[dict]) -> str:
         return ""
     lines = [s[0].upper() + s[1:] for s in lines]
     return "The previous attempt got these wrong. Fix them:\n- " + "\n- ".join(lines)
+
+
+def band_words(crop, size) -> str:
+    """3D 화면 비율을 지키려고 위아래(또는 양옆)에 채운 빈 띠: 그대로 두라고"""
+    x0, y0, x1, y1 = crop
+    W, H = size
+    if y0 > 0 or y1 < H:
+        where = f"above y {round(y0 / H * 100)}% and below y {round(y1 / H * 100)}%"
+    elif x0 > 0 or x1 < W:
+        where = f"left of x {round(x0 / W * 100)}% and right of x {round(x1 / W * 100)}%"
+    else:
+        return ""
+    return (f"The flat plain bands {where} of the first image are padding, not part of the room: keep them the same flat "
+            "colour, and keep the room exactly inside its area at the same size (do not stretch it into the bands).")
