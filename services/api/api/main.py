@@ -357,6 +357,13 @@ class RouterIn(BaseModel):
     center_xz: list[float] = Field(min_length=2, max_length=2)
     band: str = "5"
     yaw_rad: float | None = None
+    channel_mhz: Optional[Literal[20, 40, 80, 160]] = None  # 생략하면 전에 정한 값 그대로
+    enclosure: Optional[Literal["open", "cabinet", "metal"]] = None
+
+
+class WallMaterialIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    material: Optional[str] = Field(default=None, max_length=40)  # null이면 추정값으로 되돌린다
 
 
 class HiddenIn(BaseModel):
@@ -486,6 +493,7 @@ def set_style(pid: str, body: StyleIn, s: Service = S):
 class FinishIn(BaseModel):
     finish_id: str = Field(min_length=1, max_length=64)
     tone: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    room_id: Optional[str] = Field(default=None, max_length=32)
 
 
 class AiStyleIn(BaseModel):
@@ -501,7 +509,12 @@ def finishes(s: Service = S):
 
 @app.post("/api/projects/{pid}/finishes")
 def apply_finish(pid: str, body: FinishIn, s: Service = S):
-    return s.apply_finish(pid, body.finish_id, body.tone)
+    return s.apply_finish(pid, body.finish_id, body.tone, body.room_id)
+
+
+@app.get("/api/projects/{pid}/rooms")
+def list_rooms(pid: str, s: Service = S):
+    return s.rooms(pid)
 
 
 @app.post("/api/projects/{pid}/style/ai")
@@ -528,19 +541,22 @@ class LifeIn(BaseModel):
     lots_of_food: bool = False
     kimchi: Optional[Literal["none", "small", "lots"]] = None
     dual_income: bool = False
+    pet: bool = False
 
 
 class AssistIn(BaseModel):
     prompt: str = Field("", max_length=500)
     image: Optional[str] = Field(None, max_length=7_500_000)  # 하우니에 붙인 사진 (data URL, 5MB 안). 저장하지 않는다
     # 생활 이야기로 고른 가전으로 이어서 배치 추천할 때
-    categories: Optional[list[Literal["refrigerator", "kimchi_refrigerator", "washer", "washer_dryer"]]] = Field(None, max_length=4)
+    categories: Optional[list[Literal["refrigerator", "kimchi_refrigerator", "washer", "washer_dryer", "dishwasher",
+                                      "air_purifier", "dryer"]]] = Field(None, max_length=6)
     life: Optional[LifeIn] = None  # 그때 읽은 생활 사실 (용량 범위를 조합에서도 지키려고)
+    budget: Optional[int] = Field(None, ge=100_000, le=100_000_000)  # 생활에 맞는 가전을 고를 때 지킬 LG 가전 합계
 
 
 @app.post("/api/projects/{pid}/assist")
 def assist(pid: str, body: AssistIn, s: Service = S):
-    return s.assist(pid, body.prompt, body.image, body.categories, body.life.model_dump() if body.life else None)
+    return s.assist(pid, body.prompt, body.image, body.categories, body.life.model_dump() if body.life else None, body.budget)
 
 
 @app.delete("/api/projects/{pid}/combos/applied")
@@ -551,6 +567,16 @@ def clear_combo(pid: str, s: Service = S):
 @app.post("/api/projects/{pid}/combos/{combo_id}/apply")
 def apply_combo(pid: str, combo_id: str, s: Service = S):
     return s.apply_combo(pid, combo_id)
+
+
+@app.get("/api/projects/{pid}/addons")
+def addons(pid: str, s: Service = S):
+    return s.addons(pid)
+
+
+@app.post("/api/projects/{pid}/addons/{addon_id}/apply")
+def apply_addon(pid: str, addon_id: str, s: Service = S):
+    return s.apply_addon(pid, addon_id)
 
 
 @app.post("/api/projects/{pid}/materials")
@@ -588,6 +614,221 @@ def copy_placement(pid: str, plid: str, s: Service = S):
 def decor_list():
     """공간 꾸미기 라이브러리 (일반 가구·수납·소품·가벽, 모양만)."""
     return {"items": decor_items()}
+
+
+# ---- 빌트인 주방 맞춤장 (docs/specs/builtin-kitchen.md) ----
+CabKind = Literal["fridge", "dishwasher", "sink", "drawer", "base", "wall", "pantry", "tall", "glass_wall", "glass_tall", "low", "low_wall",
+                  "corner", "island_storage", "tvwall", "oven_tall", "cooktop_base", "hood_cab", "counter", "filler", "end_panel"]
+Mm = Annotated[float, Field(ge=0, le=4000)]
+
+
+class MmBox(BaseModel):
+    model_config = {"extra": "forbid"}
+    w: Optional[Mm] = None
+    h: Optional[Mm] = None
+    d: Optional[Mm] = None
+
+
+class CabParts(BaseModel):
+    model_config = {"extra": "forbid"}
+    side_l: Optional[Mm] = None
+    side_r: Optional[Mm] = None
+    back: Optional[Mm] = None
+    counter: Optional[Mm] = None
+    filler_l: Optional[Mm] = None
+    filler_r: Optional[Mm] = None
+    end_l: Optional[Mm] = None
+    end_r: Optional[Mm] = None
+    upper_h: Optional[Mm] = None
+    toe_kick: Optional[Mm] = None
+    toe_recess: Optional[Mm] = None
+    shelves: Optional[int] = Field(None, ge=0, le=8)
+    drawers: Optional[int] = Field(None, ge=0, le=6)
+    doors: Optional[int] = Field(None, ge=0, le=4)
+    kick_across: Optional[bool] = None
+    bowl: Optional[bool] = None
+    style: Optional[Literal["door", "drawer", "open", "pullout", "flap", "homecafe"]] = None
+    hinge: Optional[Literal["l", "r"]] = None
+    niche_y: Optional[Mm] = None
+    niche_h: Optional[Mm] = None
+    leg_b: Optional[Mm] = None
+    corner: Optional[Literal["l", "r"]] = None
+    door_leg: Optional[Literal["a", "b"]] = None
+    overhang: Optional[Mm] = None
+    storage: Optional[Literal["front", "back", "both"]] = None
+    attach_wall: Optional[bool] = None
+    side_w: Optional[Mm] = None
+    media_h: Optional[Mm] = None
+    cable: Optional[bool] = None
+    vent: Optional[Mm] = None
+    cutout_w: Optional[Mm] = None
+    cutout_d: Optional[Mm] = None
+
+
+FinishId = Annotated[str, Field(pattern=r"^[a-z_]{2,30}$")]
+
+
+class CabFinish(BaseModel):
+    model_config = {"extra": "forbid"}
+    front: Optional[FinishId] = None
+    body: Optional[FinishId] = None
+    top: Optional[FinishId] = None
+    handle: Optional[FinishId] = None
+
+
+def _clean(m: Optional[BaseModel]) -> Optional[dict]:
+    return None if m is None else m.model_dump(exclude_none=True)
+
+
+class CabinetIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    kind: CabKind
+    mode: Literal["new", "existing"] = "new"
+    sku: Optional[str] = Field(None, max_length=40, description="넣을 LG 가전 (냉장고장·식기세척기 자리)")
+    center_xz: Optional[list[float]] = Field(None, min_length=2, max_length=2, description="없으면 알맞은 자리에")
+    yaw_rad: float = 0.0
+    outer_mm: Optional[MmBox] = None
+    measured_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽 실측값 (mm)")
+    parts: Optional[CabParts] = None
+    finish: Optional[CabFinish] = None
+    glass: Optional[Literal["clear", "bronze", "smoke", "ribbed"]] = None
+
+
+class CabinetPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    mode: Optional[Literal["new", "existing"]] = None
+    outer_mm: Optional[MmBox] = None
+    measured_mm: Optional[MmBox] = None
+    parts: Optional[CabParts] = None
+    finish: Optional[CabFinish] = None
+    glass: Optional[Literal["clear", "bronze", "smoke", "ribbed"]] = None
+    base_mm: Optional[Mm] = None
+
+
+class CabApplianceIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    sku: Optional[str] = Field(None, max_length=40, description="없으면 가전을 뺀다")
+    resize: bool = Field(False, description="새 장 설계에서 이 모델의 공식 권장 안쪽 치수로 다시 맞추기")
+
+
+class CabFinishAll(BaseModel):
+    model_config = {"extra": "forbid"}
+    ids: list[str] = Field(min_length=1, max_length=50)
+    part: Literal["front", "body", "top", "handle", "glass"]
+    finish: FinishId
+
+
+@app.get("/api/cabinet/kinds")
+def cabinet_kinds(s: Service = S):
+    return s.cabinet_kinds()
+
+
+@app.post("/api/projects/{pid}/cabinets")
+def add_cabinet(pid: str, body: CabinetIn, s: Service = S):
+    measured = body.measured_mm.model_dump() if body.measured_mm else None
+    return s.add_cabinet(pid, body.kind, body.mode, body.sku, body.center_xz, body.yaw_rad, _clean(body.outer_mm), measured,
+                         _clean(body.parts), _clean(body.finish), body.glass)
+
+
+@app.patch("/api/projects/{pid}/cabinets/{plid}")
+def patch_cabinet(pid: str, plid: str, body: CabinetPatch, s: Service = S):
+    patch = {"mode": body.mode, "outer_mm": _clean(body.outer_mm), "parts": _clean(body.parts), "finish": _clean(body.finish),
+             "glass": body.glass, "base_mm": body.base_mm,
+             "measured_mm": body.measured_mm.model_dump(exclude_unset=True) if body.measured_mm else None}
+    return s.set_cabinet(pid, plid, patch)
+
+
+@app.put("/api/projects/{pid}/cabinets/{plid}/appliance")
+def cabinet_appliance(pid: str, plid: str, body: CabApplianceIn, s: Service = S):
+    return s.set_cabinet_appliance(pid, plid, body.sku, body.resize)
+
+
+@app.post("/api/projects/{pid}/cabinets/finish")
+def cabinet_finish(pid: str, body: CabFinishAll, s: Service = S):
+    return s.cabinet_finish(pid, body.ids, body.part, body.finish)
+
+
+class RunApp(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: Optional[str] = Field(None, max_length=40, description="이미 놓은 가전을 이 장에 연결 (새로 만들지 않음)")
+    sku: Optional[str] = Field(None, max_length=40, description="이 모델을 장에 새로 넣기")
+
+
+class RunModule(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: Optional[str] = Field(None, max_length=40, description="이 세트에 이미 있는 장 (없으면 새 장)")
+    preset: Optional[str] = Field(None, pattern=r"^[a-z0-9_]{2,40}$")
+    kind: Optional[CabKind] = None
+    gap_mm: Mm = 0
+    outer_mm: Optional[MmBox] = None
+    parts: Optional[CabParts] = None
+    finish: Optional[CabFinish] = None
+    glass: Optional[Literal["clear", "bronze", "smoke", "ribbed"]] = None
+    base_mm: Optional[Mm] = None
+    mode: Optional[Literal["new", "existing"]] = None
+    measured_mm: Optional[MmBox] = None
+    drawing_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 도면에서 읽은 값 (실측과 따로 둠)")
+    scanned_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 스캔에서 잰 값 (실측과 따로 둠)")
+    dims_by: Optional[Literal["user"]] = None
+    app: Optional[RunApp] = None
+
+
+class RunRows(BaseModel):
+    model_config = {"extra": "forbid"}
+    base: list[RunModule] = Field(default_factory=list, max_length=30)
+    wall: list[RunModule] = Field(default_factory=list, max_length=30)
+
+
+class RunStart(BaseModel):
+    model_config = {"extra": "forbid"}
+    base: float = Field(0, ge=-2000, le=20000)
+    wall: float = Field(0, ge=-2000, le=20000)
+
+
+class RunIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    run_id: Optional[str] = Field(None, max_length=40)
+    wall_id: str = Field(max_length=40)
+    room: Optional[Literal["kitchen", "living", "storage"]] = None
+    start_mm: RunStart = Field(default_factory=RunStart)
+    rows: RunRows = Field(default_factory=RunRows)
+    align: bool = Field(False, description="하부 장 상판 높이를 다리 높이로 맞추기 (가전 매입부는 그대로)")
+    anchor_app: Optional[str] = Field(None, max_length=40, description="이 가전(이미 놓은 것)이 있던 자리에 가전 장 가운데를 맞춰 세트 시작 위치를 정함")
+    align_front: bool = Field(False, description="새로 설계하는 옆 키큰장·하부장 깊이를 가전 장 앞면에 맞추기 (기존 장은 그대로)")
+
+
+def _run_spec(body: RunIn) -> dict:
+    d = body.model_dump(exclude_none=True)
+    for t in ("base", "wall"):  # app을 빼는 요청(null)은 그대로 넘긴다
+        for m, src in zip(d["rows"][t], getattr(body.rows, t)):
+            if "app" in src.model_fields_set and src.app is None:
+                m["app"] = None
+    return d
+
+
+@app.get("/api/cabinet/presets")
+def cabinet_presets(s: Service = S):
+    return s.cabinet_presets()
+
+
+@app.post("/api/projects/{pid}/runs/preview")
+def preview_run(pid: str, body: RunIn, s: Service = S):
+    return s.preview_run(pid, _run_spec(body))
+
+
+@app.post("/api/projects/{pid}/runs")
+def confirm_run(pid: str, body: RunIn, s: Service = S):
+    return s.confirm_run(pid, _run_spec(body))
+
+
+@app.get("/api/projects/{pid}/runs/{rid}")
+def get_run(pid: str, rid: str, s: Service = S):
+    return s.get_run(pid, rid)
+
+
+@app.delete("/api/projects/{pid}/runs/{rid}")
+def delete_run(pid: str, rid: str, s: Service = S):
+    return s.delete_run(pid, rid)
 
 
 @app.put("/api/projects/{pid}/walls/{wid}/hidden")
@@ -670,7 +911,12 @@ def daylight(pid: str, date: str, time: Optional[str] = None, heatmap: bool = Tr
 
 @app.put("/api/projects/{pid}/router")
 def set_router(pid: str, body: RouterIn, s: Service = S):
-    return s.set_router(pid, body.center_xz, body.band, body.yaw_rad)
+    return s.set_router(pid, body.center_xz, body.band, body.yaw_rad, body.channel_mhz, body.enclosure)
+
+
+@app.put("/api/projects/{pid}/walls/{wid}/material")
+def set_wall_material(pid: str, wid: str, body: WallMaterialIn, s: Service = S):
+    return s.set_wall_material(pid, wid, body.material)
 
 
 @app.get("/api/projects/{pid}/sim/wifi")
@@ -680,8 +926,8 @@ def wifi(pid: str, band: Optional[str] = None, s: Service = S):
 
 @app.get("/api/projects/{pid}/sim/wifi/best")
 def wifi_best(pid: str, band: str = "5", s: Service = S):
-    if band not in ("2.4", "5"):
-        raise HTTPException(422, "band는 2.4 또는 5")
+    if band not in ("2.4", "5", "6"):
+        raise HTTPException(422, "band는 2.4, 5, 6")
     return s.wifi_best(pid, band)
 
 
@@ -778,6 +1024,13 @@ class PhotoProduct(BaseModel):
     box: Annotated[list[Annotated[float, Field(ge=0, le=1)]], Field(min_length=4, max_length=4)]  # 화면 자리 (0~1)
 
 
+class PhotoObject(BaseModel):
+    """화면에 보이는 물건 하나: 배치 id, 스캔 가구 'obj:<id>', 공유기 'router'"""
+    model_config = ConfigDict(extra="forbid")
+    ref: str = Field(pattern=r"^(router|obj:[A-Za-z0-9_-]{1,40}|[A-Za-z0-9_-]{1,40})$")
+    box: Annotated[list[Annotated[float, Field(ge=0, le=1)]], Field(min_length=4, max_length=4)]  # 화면 자리 (0~1)
+
+
 class PhotoDaylight(BaseModel):
     model_config = ConfigDict(extra="forbid")
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -791,13 +1044,16 @@ class PhotorealIn(BaseModel):
     camera: Optional[ViewCamera] = None  # 지금 시점. 이미지 AI를 못 쓸 때 서버의 Blender가 같은 자리에서 그린다
     products: Optional[list[PhotoProduct]] = Field(None, max_length=24)  # 화면에 보이는 LG 제품 (실제 사진을 참고로)
     daylight: Optional[PhotoDaylight] = None  # 채광 화면에서 고른 날짜·시각 (그 해로 비춘다)
+    objects: Optional[list[PhotoObject]] = Field(None, max_length=120)  # 화면에 보이는 물건 전부 (이것만 그 자리에 그리게)
+    frame: Optional[Annotated[list[Annotated[float, Field(ge=0, le=1)]], Field(min_length=4, max_length=4)]] = None  # 3:2 판 안의 화면 자리
 
 
 @app.post("/api/projects/{pid}/photoreal")
 def photoreal(pid: str, body: PhotorealIn, s: Service = S):
     return s.photoreal(pid, body.image, body.mask, body.spot, body.camera.model_dump() if body.camera else None,
                        [x.model_dump() for x in body.products] if body.products else None,
-                       body.daylight.model_dump() if body.daylight else None)
+                       body.daylight.model_dump() if body.daylight else None,
+                       [x.model_dump() for x in body.objects] if body.objects is not None else None, body.frame)
 
 
 @app.get("/api/projects/{pid}/photoreal/spots")

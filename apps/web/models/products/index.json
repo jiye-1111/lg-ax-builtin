@@ -2439,13 +2439,14 @@
    }
   },
   "G646GBB341": {
-   "file": "G646-KnockOn-b36-e3f079.glb",
+   "file": "G646GBB341-interactive-a6510a.glb",
    "layout": "handoff",
    "bbox_mm": {
     "w": 914,
     "h": 1860,
     "d": 709
-   }
+   },
+   "rig": "rigs/G646GBB341.json"
   },
   "M516GBB012S": {
    "file": "M516-b36-a2dd6a.glb",

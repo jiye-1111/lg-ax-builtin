@@ -81,3 +81,20 @@ def test_ai_style_can_skip_applying(ctx):
 def test_ai_style_rejects_empty_prompt(ctx):
     c, pid = ctx
     assert c.post(f"/api/projects/{pid}/style/ai", json={"prompt": "  "}).status_code == 422
+
+
+def test_paint_one_room_then_whole_home(ctx):
+    c, pid = ctx
+    rs = c.get(f"/api/projects/{pid}/rooms").json()
+    assert len(rs["rooms"]) == 1 and rs["rooms"][0]["name"] == "거실"  # 소파가 있다
+    rid = rs["rooms"][0]["room_id"]
+    assert any(seg[2] == rid for s in rs["sides"].values() for seg in s["left"] + s["right"])
+    r = c.post(f"/api/projects/{pid}/finishes", json={"finish_id": "w_lx_diamant_plaster", "tone": "#C08E73", "room_id": rid})
+    assert r.status_code == 200, r.text
+    st = c.get(f"/api/projects/{pid}").json()["scene_state"]
+    assert st["room_finishes"][rid] == {"id": "w_lx_diamant_plaster", "tone": "#C08E73"}
+    assert "wall" not in (st.get("finish_ids") or {})  # 방 하나만 칠하면 집 전체 벽지는 그대로
+    assert c.post(f"/api/projects/{pid}/finishes", json={"finish_id": "w_lx_diamant_plaster", "room_id": "rm_nope"}).status_code == 404
+    assert c.post(f"/api/projects/{pid}/finishes", json={"finish_id": "f_dongwha_kang_linea", "room_id": rid}).status_code == 422
+    c.post(f"/api/projects/{pid}/finishes", json={"finish_id": "w_lx_diamant_plaster", "tone": "#C08E73"})
+    assert "room_finishes" not in c.get(f"/api/projects/{pid}").json()["scene_state"]

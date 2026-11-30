@@ -2255,12 +2255,12 @@
   },
   "G646GBB341": {
    "package_id": "LG-WEB-DEVELOPER-01",
-   "family_id": "G646-KnockOn-b36",
+   "family_id": "G646GBB341-interactive",
    "handoff_sku": "G646GBB341.AKOR",
    "color": "오브제컬렉션 베이지",
    "datum": "floor_center",
    "y0_mm": 0,
-   "revision": "handoffs/LG-CONTINUATION-20261124-b36"
+   "revision": "G646GBB341-web-handoff 2026-11-30 (문 4개·서랍 10개·노크온)"
   },
   "M516GBB012S": {
    "package_id": "LG-WEB-DEVELOPER-01",

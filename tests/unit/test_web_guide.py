@@ -28,13 +28,17 @@ def test_no_step_indicator_and_familiar_file_buttons():
 
 
 def test_live_panels_ask_for_as_little_as_possible():
-    """지예: 채광은 주소만 넣고 어느 향인지, 와이파이는 공유기 종류 고르고 놓기만, 동선은 '어디서 출발할까요?'."""
+    """지예: 채광은 주소만 넣고 어느 향인지, 동선은 '어디서 출발할까요?'.
+    와이파이는 (2026-11-26 새 요청) 주파수 고르고 공유기를 놓으면 끊김 없는 색 + 등고선, 자세한 원인·설정은 접어 둔다."""
     sims = REMODEL.split("const runDaylight", 1)[1].split("const SIMS", 1)[0]
+    wifi = sims.split("// ---- 살아 보기: 와이파이 ----", 1)[1].split("// ---- 가구 치우기", 1)[0]
+    rest = sims.replace(wifi, "")
     for gone in ('id="north"', 'id="region"', 'id="sdate"', 'id="stime"', 'id="sheat"', "bestRouter", "가장 약한 곳",
                  "mkEnt", "mkSink", "현관 지정", "싱크 위치 지정", "작업 삼각형", "dBm"):
-        assert gone not in sims, gone
+        assert gone not in rest, gone
     assert 'id="addr"' in sims and "집이에요" in sims
-    assert sims.count("data-band=") == 2 and 'id="putRouter"' in sims and "잘 통해요" in sims
+    assert 'data-band="${k}"' in wifi and '["6", "최신"]' in wifi and 'id="putRouter"' in wifi
+    assert "viewer.setWifiHeat" in wifi and "probeWifi" in wifi and '<details class="wifi-more"' in wifi
     assert "어디서 출발할까요?" in sims and "viewer.personFollow" in REMODEL and "/marks/start" in REMODEL
     # 길이 막힌 제품에는 ✕, 누르면 뺀다
     assert 'class="flow-x"' in sims and 'method: "DELETE"' in sims.split("drawFlowX", 1)[1].split("trackFlowX", 1)[0]
@@ -71,7 +75,7 @@ def test_selected_product_shows_needed_space_without_size_labels():
 def test_simple_layout_from_corrected_mockup():
     """지예: 탭·토글이 많아 지저분하다 → 오른쪽 탭 없음, 3D 위·아래 조작 버튼, 살아 보기는 버튼 하나."""
     # 탭은 왼쪽 라이브러리(전체/LG 가전/가구/수납/소품/벽지·바닥) 하나뿐, 오른쪽은 탭 없음
-    assert "side-tabs" not in REMODEL and REMODEL.count('data-tab="') == 6
+    assert "side-tabs" not in REMODEL and REMODEL.count('data-tab="') == 7  # 빌트인 주방 탭이 늘었다
     assert 'id="guideBar"' not in REMODEL and 'data-view="split"' not in REMODEL
     for el in ('id="undo"', 'id="redo"', 'id="fullBtn"', 'id="actBar"', 'id="fitBadge"', 'id="liveBtn"',
                'data-tab="finish"', 'id="extraBtn"', 'id="saveBtn"', 'id="sugg"', 'id="moreFilter"', 'id="resetFilter"'):
@@ -132,7 +136,7 @@ def test_three_areas_layout_and_feedback():
 def test_space_library_tabs_decor_and_wall_edit():
     """왼쪽 라이브러리: 전체/LG 가전/가구/수납/소품 + 벽 추가·제거·파티션, 가구는 정보 없이 모양만, 신청은 LG만."""
     js = (WEB / "js" / "remodel.js").read_text(encoding="utf-8")
-    for tab in ('data-tab="all"', 'data-tab="lg"', 'data-tab="furniture"', 'data-tab="storage"', 'data-tab="decor"'):
+    for tab in ('data-tab="all"', 'data-tab="lg"', 'data-tab="furniture"', 'data-tab="storage"', 'data-tab="kitchen"', 'data-tab="decor"'):
         assert tab in js
     assert "/api/decor" in js and "벽체 & 구조 변경" in js and 'id="wallRm"' in js
     assert "/walls/${wid}/hidden" in js and "setWallPick" in js
@@ -184,7 +188,7 @@ def test_action_bar_drops_its_follow_position_when_holding_something():
 def test_haeuni_takes_a_photo_and_sends_it_small():
     js = (WEB / "js" / "remodel.js").read_text(encoding="utf-8")
     assert 'id="botPhoto"' in js and "PHOTO_MAX = 1024" in js and 'toDataURL("image/jpeg"' in js
-    assert "{ prompt, image }" in js and 'd.type === "message"' in js
+    assert "(image ? { image } : {})" in js and 'd.type === "message"' in js
 
 
 def test_photoreal_button_sends_view_and_product_mask():
@@ -314,3 +318,13 @@ def test_installed_lg_appliances_change_colour_only_to_real_colours():
     assert "familyOf(x.sku)" in fn and "v.color" in fn and "sellable(v)" in fn
     bar = REMODEL.split("const colourBar = ")[1].split("// 빈틈에 맞추기")[0]
     assert 'JSON.stringify({ sku: to.sku })' in bar
+
+
+def test_haeuni_shows_numbered_layouts_with_a_picture_and_speaks_first():
+    js = (WEB / "js" / "remodel.js").read_text(encoding="utf-8")
+    combos = (WEB / "js" / "combos.js").read_text(encoding="utf-8")
+    viewer = (WEB / "js" / "viewer.js").read_text(encoding="utf-8")
+    assert "previewShot(" in viewer and "viewer.previewShot(" in js      # 놓아 본 모습을 3D에서 찍는다
+    assert "combo-no" in combos and "번으로 꾸미기" in combos               # 1·2·3번
+    assert "/addons" in js and 'id="botHint"' in js                       # 꾸민 뒤 먼저 권한다
+    assert "./js/hauni.js" in (WEB / "sw.js").read_text(encoding="utf-8")
