@@ -193,11 +193,26 @@ export function openRunEditor(mount, ctx, start = {}) {
   const cfgOf = (m) => st.cabs[m._pid] || null;
 
   // ---------- 그리기 ----------
-  const li = (i) => `<li class="lv-${i.level}" data-goto="${esc(i.id || "")}"><b aria-hidden="true">${LEVEL_MARK[i.level]}</b><span>${esc(i.label)}</span></li>`;
-  // 막는 문제는 바로, 마감판·틈막이 같은 안내는 접어 둔다 (한눈에 무엇이 안 되는지만)
+  const li = (i) => `<li class="lv-${i.level}" data-goto="${esc(i.id || "")}"><b aria-hidden="true">${LEVEL_MARK[i.level]}</b><span>${esc(i.label)}${i.sub ? `<small>${esc(i.sub)}</small>` : ""}</span></li>`;
+  // 막는 문제는 바로, 마감판·틈막이 같은 안내는 접어 둔다 (한눈에 무엇이 안 되는지만).
+  // 같은 까닭(창문을 가려요 등)은 한 줄로 묶는다: "장 3개가 창문을 가려요" + 장 이름
+  const BLOCK_KO = { blocks_window: "창문을 가려요", blocks_door: "문을 막아요" };
+  const grouped = (hard) => {
+    const out = [], seen = {};
+    for (const i of hard) {
+      let what = BLOCK_KO[i.code] || (i.code?.startsWith("blocks_") ? "열린 통로를 막아요" : null), nm;
+      if (what) nm = i.label.endsWith(what) ? i.label.slice(0, -what.length).replace(/[이가]\s*$/, "").trim() : i.label;
+      else if (i.label.includes(": ")) [nm, what] = [i.label.slice(0, i.label.indexOf(": ")), i.label.slice(i.label.indexOf(": ") + 2)]; // 세트 밖 물건과 겹침 ("장: 기존 가구와 겹침")
+      else { out.push(i); continue; }
+      const key = `${i.code}|${what}`;
+      const g = seen[key] || (seen[key] = out[out.push({ ...i, what, names: [] }) - 1]);
+      g.names.push(nm);
+    }
+    return out.map((g) => (g.names?.length > 1 ? { ...g, label: BLOCK_KO[g.code] || g.code?.startsWith("blocks_") ? `장 ${g.names.length}개가 ${g.what}` : `장 ${g.names.length}개: ${g.what}`, sub: g.names.join(" · ") } : g));
+  };
   const issueHtml = (list, notes = []) => {
-    const hard = list.filter((i) => i.level !== "info"), soft = [...list.filter((i) => i.level === "info"), ...notes.map((n) => ({ level: "info", label: n }))];
-    const top = hard.slice(0, 3), more = hard.slice(3);
+    const hard = grouped(list.filter((i) => i.level !== "info")), soft = [...list.filter((i) => i.level === "info"), ...notes.map((n) => ({ level: "info", label: n }))];
+    const top = hard.slice(0, 2), more = hard.slice(2);
     if (!hard.length && !soft.length) return `<p class="re-ok">겹치거나 막는 곳이 없어요</p>`;
     return `${top.length ? `<ul class="re-issues">${top.map(li).join("")}</ul>` : ""}
       ${more.length || soft.length ? `<details class="re-more"><summary>${more.length ? `문제 ${more.length}개 더` : ""}${more.length && soft.length ? " · " : ""}${soft.length ? `안내 ${soft.length}개` : ""}</summary><ul class="re-issues">${[...more, ...soft].map(li).join("")}</ul></details>` : ""}`;
@@ -207,10 +222,8 @@ export function openRunEditor(mount, ctx, start = {}) {
     const one = (t) => `${TIER_KO[t]} ${n0(u[t].used_mm)} mm 사용 · ${n0(u[t].left_mm)} mm 남음`;
     return `벽 ${n0(L)} mm 중 ${one("base")}${u.wall.used_mm ? ` / ${one("wall")}` : ""}`;
   };
-  const sourceText = (rep) => {
-    const src = [...new Set(rep.modules.map((m) => m.dims_src))].join("·") || "프리셋";
-    return `<p class="re-src"><span>벽 길이 <b>${esc(rep.wall.source)}</b></span><span>장 크기 <b>${esc(src)}</b></span>${rep.simulation ? `<span class="re-sim">시뮬레이션 · 만들기 전에 현장 실측이 필요해요</span>` : ""}</p>`;
-  };
+  // 치수 출처는 시뮬레이션(스캔 길이 + 기본 크기)일 때만 한 줄로 알린다. 자세한 출처는 결과 항목에 있다
+  const sourceText = (rep) => (rep.simulation ? `<p class="re-src">스캔 길이와 기본 크기로 본 배치예요. 만들기 전에 현장 실측이 필요해요</p>` : "");
   const resultHtml = (rep) => {
     const fit = rep.fit.length ? rep.fit.map((f) => `<li class="v-${f.verdict}"><span>${esc(f.label)}<small>${esc(f.summary)}</small></span><b>${VERDICT_KO[f.verdict] || f.verdict_ko}</b></li>`).join("")
       : `<li class="v-none"><span>가전을 넣는 장이 없어요</span></li>`;
@@ -235,7 +248,7 @@ export function openRunEditor(mount, ctx, start = {}) {
   };
   const propsHtml = () => {
     const q = st.sel && find(st.sel);
-    if (!q) return `<div class="re-props empty"><p>정면도에서 장을 누르면 크기·문짝·색을 바꿀 수 있어요. 끌면 순서가 바뀌어요.</p></div>`;
+    if (!q) return "";
     const { m } = q, c = cfgOf(m), pr = byId[m.preset || c?.preset] || null;
     if (!c) return `<div class="re-props"><p>불러오는 중…</p></div>`;
     const k = ctx.kinds[c.kind] || {};
@@ -299,25 +312,21 @@ export function openRunEditor(mount, ctx, start = {}) {
         <optgroup label="공식 기준 없음 · 판정 불가">${cand.filter((q) => !q.rule).map((q) => `<option value="sku:${esc(q.sku)}" ${curSku === q.sku ? "selected" : ""}>${esc(q.name)} · ${esc(q.sku)}</option>`).join("")}</optgroup>
         ${label ? `<option value="none">가전 빼기</option>` : ""}</select></div>`;
   };
-  const wallStep = () => {
-    const c = center;
-    const ops = (id) => (ctx.room.openings || []).filter((o) => o.wall_id === id);
-    const walls = ctx.room.walls.map((w, i) => ({ w, i, L: Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]) })).filter((q) => q.L > 0.6)
-      .sort((a, b) => b.L - a.L);
-    const what = (id) => { const o = ops(id); const win = o.filter((x) => x.type === "window").length, door = o.length - win; return [win ? `창 ${win}` : "", door ? `문 ${door}` : ""].filter(Boolean).join("·") || "막힘 없음"; };
-    return `<div class="re-step"><h3>어느 벽에 만들까요?</h3><p>3D에서 벽을 누르거나 아래에서 골라 주세요.</p>
-      <div class="re-walls">${walls.map((q) => `<button class="re-chip" data-rewall="${esc(q.w.wall_id)}">벽 ${q.i + 1} <small>${(q.L).toFixed(2)} m · ${what(q.w.wall_id)}</small></button>`).join("")}</div></div>`;
-    void c;
-  };
-  const startStep = () => `<div class="re-step"><h3>어떻게 시작할까요?</h3><p>시작 세트를 고른 뒤에도 장 하나하나를 바꿀 수 있어요.</p>
+  // 벽은 3D에서 누른다 (커서를 올린 벽이 옅게 물든다). 목록은 두지 않는다
+  const wallStep = () => `<div class="re-step"><h3>어느 벽에 만들까요?</h3><p>3D에서 벽을 눌러 주세요. 커서를 올린 벽이 붉게 보여요.</p></div>`;
+  const startStep = () => `<div class="re-step"><h3>어떻게 시작할까요?</h3><p>세트를 고른 뒤에도 장마다 바꿀 수 있어요. 다른 벽을 누르면 벽이 바뀌어요.</p>
     <div class="re-starts">${P.starters.map((s) => `<button class="re-start" data-starter="${esc(s.id)}"><b>${esc(s.label)}</b><small>${s.id === "empty" ? "아래 목록에서 장을 하나씩 골라요" : esc([...s.rows.base, ...s.rows.wall].map((x) => byId[typeof x === "string" ? x : x.preset]?.label).filter(Boolean).slice(0, 4).join(" · "))}</small></button>`).join("")}</div></div>`;
 
   const render = () => {
     const s = step();
     const rep = st.rep;
     mount.hidden = false;
+    mount.classList.toggle("compact", s !== "edit");
+    // 벽을 아직 안 골랐거나 시작 세트를 고르기 전에는 3D에서 벽을 눌러 고르고 바꾼다
+    const pickOn = !st.run_id && s !== "edit";
+    if (pickOn !== st.picking) { st.picking = pickOn; ctx.wallPick(pickOn); }
     mount.innerHTML = `<div class="re-head"><div><span class="cab-kicker">벽면 맞춤가구</span><h2>${st.run_id ? "세트 고치기" : "새로 만들기"}${st.wall_id ? ` · 벽 ${ctx.room.walls.findIndex((w) => w.wall_id === st.wall_id) + 1}` : ""}</h2></div>
-        <div class="re-headbtn">${st.wall_id && !st.run_id ? `<button class="ghost small" id="reWall">벽 바꾸기</button>` : ""}<button class="ghost small" id="reCancel">취소</button>
+        <div class="re-headbtn">${s === "edit" && !st.run_id ? `<button class="ghost small" id="reWall">벽 바꾸기</button>` : ""}<button class="ghost small" id="reCancel">취소</button>
         <button class="primary small" id="reOk" ${s !== "edit" || !rep || st.busy ? "disabled" : ""}>배치 확정</button></div></div>
       ${st.note ? `<p class="re-note">${esc(st.note)}</p>` : ""}
       ${s === "wall" ? wallStep() : s === "start" ? startStep() : `
@@ -325,6 +334,7 @@ export function openRunEditor(mount, ctx, start = {}) {
         <div class="re-main">
           ${rep ? `<p class="re-usage">${usageText(rep)}</p>` : ""}
           <div class="re-el">${rep ? elevationSvg(rep, st.sel && find(st.sel)?.m._pid, st.cabs, ctx.finishes, H) : `<p class="re-wait">불러오는 중…</p>`}</div>
+          ${rep && !st.sel ? `<p class="re-hint">장을 누르면 크기·문짝·색을 바꾸고, 끌면 순서가 바뀌어요</p>` : ""}
           <div class="re-start-in"><label class="cab-num"><span>하부 시작</span><input type="number" step="10" id="reS0" value="${st.start_mm.base}"><i>mm</i></label>
             <label class="cab-num"><span>상부 시작</span><input type="number" step="10" id="reS1" value="${st.start_mm.wall}"><i>mm</i></label>
             <button class="ghost small" id="reAlign" title="하부장 상판 높이를 다리 높이로 맞춰요. 가전 매입부는 그대로 둬요">상판선 맞추기</button>
@@ -345,8 +355,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     const $ = (s) => mount.querySelector(s);
     $("#reCancel")?.addEventListener("click", () => close(false));
     $("#reOk")?.addEventListener("click", confirm);
-    $("#reWall")?.addEventListener("click", () => change(() => { st.wall_id = null; st.picking = true; ctx.wallPick(true); }));
-    mount.querySelectorAll("[data-rewall]").forEach((b) => b.addEventListener("click", () => pickWall(b.dataset.rewall)));
+    $("#reWall")?.addEventListener("click", () => change(() => { st.wall_id = null; }));
     mount.querySelectorAll("[data-starter]").forEach((b) => b.addEventListener("click", () => {
       const s = P.starters.find((q) => q.id === b.dataset.starter);
       change(() => {
@@ -463,9 +472,7 @@ export function openRunEditor(mount, ctx, start = {}) {
   };
 
   const pickWall = (wid) => {
-    if (!ctx.room.walls.some((w) => w.wall_id === wid)) return;
-    st.picking = false;
-    ctx.wallPick(false);
+    if (!ctx.room.walls.some((w) => w.wall_id === wid) || wid === st.wall_id) return;
     change(() => { st.wall_id = wid; });
     ctx.lookWall?.(wid);
   };
@@ -533,7 +540,6 @@ export function openRunEditor(mount, ctx, start = {}) {
     if (ok) ctx.confirmed(resp, msg); else ctx.restore(true);
   };
 
-  if (!st.wall_id) { st.picking = true; ctx.wallPick(true); }
   if (st.rows.base.length || st.rows.wall.length || st.run_id) st.chose = true;
   render();
   refresh();
