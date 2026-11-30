@@ -535,7 +535,10 @@ export function dressRoom(model, finishes = {}, isCurrent = () => true, later = 
   });
   add.forEach((m) => model.add(m));
   // 스캔한 문·창: 꾸미기의 문·창과 같은 모델을 그 자리 크기에 맞춰 단다. 원래 상자는 안 그리고 고르기에만 쓴다
-  const mid = new THREE.Vector3();
+  const mid = new THREE.Vector3(), house = new THREE.Vector3();
+  let gotHouse = false; // glb.py 바닥 상자 가운데 = 벽 끝점 상자의 가운데 (평면도 문 기호와 같은 기준). 새로 깐 바닥보다 먼저 나온다
+  model.traverse((o) => { if (!gotHouse && o.isMesh && o.userData?.kind === "floor") { house.copy(o.position); gotHouse = true; } });
+  model.userData.doors = []; // 방문 문짝: 걸어 보기에서 다가가면 연다 (viewer.js)
   let nWalls = 0;
   model.traverse((o) => { if (o.isMesh && o.userData?.kind === "wall") { mid.add(o.position); nWalls += 1; } });
   mid.divideScalar(nWalls || 1);
@@ -546,10 +549,10 @@ export function dressRoom(model, finishes = {}, isCurrent = () => true, later = 
     extra.push(...plain);
     furnitureTemplate(look).then((t) => {
       if (!t || !isCurrent() || !o.parent) return;
-      const made = fittedOpening(o, t, mid);
+      const made = fittedOpening(o, t, mid, house, model.userData.doors);
       plain.forEach((m) => { m.visible = false; m.userData.gone = true; });
       o.material.visible = false;
-      made.forEach((m) => model.add(m));
+      new Set(made.map((m) => m.userData.root || m)).forEach((m) => model.add(m));
       later(made);
     });
   }
@@ -565,38 +568,68 @@ export function openingLook(o) {
 }
 export const WIDE_DOOR_M = 3.2, WIDE_WINDOW_M = 2.4;
 
-/** 모델을 스캔한 자리 크기에 맞추고, 같은 재질끼리 한 덩이로 합친다 (창 하나에 그리는 횟수 서너 번). 안쪽 면이 방을 본다 */
-function fittedOpening(o, t, roomMid) {
-  const s = o.scale, depth = Math.max(t.ref.d, s.z + 0.04);
+/** 모델을 스캔한 자리 크기에 맞추고, 같은 재질끼리 한 덩이로 합친다 (창 하나에 그리는 횟수 서너 번). 안쪽 면이 방을 본다.
+ *  방문은 문짝(leaf*)을 따로 떼어 경첩에 단다: 평면도 문 기호처럼 문 시작 쪽이 경첩, 집 가운데 쪽으로 열린다 (walk.js doorLeaves).
+ *  doors에 {pivot, hinge, mid}를 넣어 둔다 */
+function fittedOpening(o, t, roomMid, house, doors) {
+  const s = o.scale, depth = Math.max(t.ref.d, s.z + 0.04), isDoor = o.userData.kind === "door";
   const g = fitFurniture(t.scene, t.ref, new THREE.Vector3(s.x, s.y, depth));
   const q = o.quaternion.clone(), front = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-  if (front.dot(roomMid.clone().sub(o.position)) < 0) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
-  const byMat = new Map();
+  const along = new THREE.Vector3(1, 0, 0).applyQuaternion(o.quaternion); // 벽 start → end (glb.py yaw)
+  const hinge = o.position.clone().addScaledVector(along, -s.x / 2);
+  let mirror = false;
+  if (isDoor) { // 평면도와 같은 규칙: 경첩에서 벽 법선 한쪽으로 1 m 나가 봐서 집 가운데에서 멀어지면 반대쪽
+    const n = new THREE.Vector3(-along.z, 0, along.x);
+    const d2 = (v) => (v.x - house.x) ** 2 + (v.z - house.z) ** 2;
+    if (d2(hinge.clone().add(n)) > d2(hinge)) n.negate();
+    if (front.dot(n) < 0) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+    mirror = new THREE.Vector3(1, 0, 0).applyQuaternion(q).dot(along) < 0; // 모델 경첩(왼쪽 -x)을 문 시작 쪽으로
+  } else if (front.dot(roomMid.clone().sub(o.position)) < 0) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+  const byMat = new Map(), leafMat = new Map();
   g.updateMatrixWorld(true);
   g.traverse((m) => {
     if (!m.isMesh) return;
     const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
     for (const k of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(k)) geo.deleteAttribute(k);
-    if (!byMat.has(m.material.name)) byMat.set(m.material.name, { mat: m.material, geos: [] });
-    byMat.get(m.material.name).geos.push(geo);
+    const into = isDoor && m.name.startsWith("leaf") ? leafMat : byMat;
+    if (!into.has(m.material.name)) into.set(m.material.name, { mat: m.material, geos: [] });
+    into.get(m.material.name).geos.push(geo);
   });
-  const out = [];
-  for (const [name, { mat, geos }] of byMat) {
-    const merged = mergeGeometries(geos);
-    geos.forEach((x) => x.dispose());
-    if (!merged) continue;
-    const m = new THREE.Mesh(merged, mat.clone());
-    m.material.name = name;
-    if (name === "glass") { glassLook(m.material); m.userData.baseOpacity = GLASS_OPACITY; m.renderOrder = 2; }
-    else m.castShadow = true;
-    m.receiveShadow = name !== "glass";
-    m.position.set(o.position.x, o.position.y - s.y / 2, o.position.z);
-    m.quaternion.copy(q);
-    m.userData.shared = true;
-    m.raycast = () => {}; // 고르기는 원래 상자가 맡는다
-    out.push(m);
+  const merge = (groups) => {
+    const out = [];
+    for (const [name, { mat, geos }] of groups) {
+      const merged = mergeGeometries(geos);
+      geos.forEach((x) => x.dispose());
+      if (!merged) continue;
+      const m = new THREE.Mesh(merged, mat.clone());
+      m.material.name = name;
+      if (name === "glass") { glassLook(m.material); m.userData.baseOpacity = GLASS_OPACITY; m.renderOrder = 2; }
+      else m.castShadow = true;
+      m.receiveShadow = name !== "glass";
+      m.userData.shared = true;
+      m.raycast = () => {}; // 고르기는 원래 상자가 맡는다
+      out.push(m);
+    }
+    return out;
+  };
+  const out = merge(byMat), leaf = merge(leafMat);
+  if (!isDoor || !leaf.length) {
+    for (const m of [...out, ...leaf]) { m.position.set(o.position.x, o.position.y - s.y / 2, o.position.z); m.quaternion.copy(q); }
+    return [...out, ...leaf];
   }
-  return out;
+  const root = new THREE.Group();
+  root.position.set(o.position.x, o.position.y - s.y / 2, o.position.z);
+  root.quaternion.copy(q);
+  if (mirror) root.scale.x = -1;
+  const box = new THREE.Box3();
+  leaf.forEach((m) => { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); });
+  const pivot = new THREE.Group(); // 경첩 축: 문짝 앞면 왼쪽 모서리
+  pivot.position.set(box.min.x, 0, box.max.z);
+  leaf.forEach((m) => { m.position.set(-box.min.x, 0, -box.max.z); pivot.add(m); });
+  root.add(pivot, ...out);
+  [...out, ...leaf].forEach((m) => { m.userData.root = root; });
+  doors.push({ pivot, hinge: [hinge.x, hinge.z], mid: [o.position.x, o.position.z], open: 0 });
+  return [...out, ...leaf];
 }
 
 /** 모델 없이 그리는 단순한 문·창 (유리 한 장 + 틀). 모델을 못 받았을 때만 남는다 */

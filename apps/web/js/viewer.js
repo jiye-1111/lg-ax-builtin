@@ -480,7 +480,18 @@ export function makeViewer(el, handlers = {}) {
     cam.quaternion.setFromEuler(euler);
     if (g.s >= g.len && Math.abs(off) < 0.03 && Math.abs(g.pitch - euler.x) < 0.03) { walk.glide = null; g.done?.(); }
   };
+  // 걸어 보기에서 방문 가까이 가면 문이 스르르 열리고, 멀어지면 닫힌다 (문짝 자리는 walk.js doorLeaves와 같다)
+  const DOOR_NEAR_M = 1.8, DOOR_FAR_M = 2.6, DOOR_SWING_S = 0.25;
+  const swingDoors = (dt, on) => {
+    for (const d of model?.userData.doors || []) {
+      const far = Math.hypot(cam.position.x - d.mid[0], cam.position.z - d.mid[1]);
+      d.want = !on ? 0 : far < DOOR_NEAR_M ? 1 : far > DOOR_FAR_M ? 0 : d.want ?? 0;
+      d.open += (d.want - d.open) * (dt == null ? 1 : Math.min(1, dt / DOOR_SWING_S));
+      d.pivot.rotation.y = (-Math.PI / 2) * d.open;
+    }
+  };
   const walkTick = (dt) => {
+    swingDoors(dt, true);
     if (walk.glide) { glideTick(dt); return; }
     euler.setFromQuaternion(cam.quaternion);
     const k = walk.keys;
@@ -1909,6 +1920,7 @@ export function makeViewer(el, handlers = {}) {
       } else if (!world && walk) {
         const sv = walk.saved;
         walk = null;
+        swingDoors(null, false); // 나오면 문은 다시 닫아 둔다 (위에서 보기·실사는 닫힌 문)
         look = null;
         if (plc.isLocked) plc.unlock();
         walkHud.hidden = cross.hidden = true;

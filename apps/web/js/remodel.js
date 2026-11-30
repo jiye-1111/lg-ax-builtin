@@ -326,7 +326,7 @@ export async function customer(pid) {
   };
   // ---- 1인칭 둘러보기: 눈높이에서 걸어 보기. 켜져 있는 동안 집어 들기·배치·건축 키는 꺼진다 ----
   let walking = false;
-  const walkWorld = () => buildWorld(room, project.scene_state.placements, project.scene_state.hidden_objects);
+  const walkWorld = () => buildWorld(room, project.scene_state.placements, project.scene_state.hidden_objects, project.scene_state); // 문 자리로 방 사이를 오간다
   // 둘러보기 줄: 현관·창 앞·가구 앞·놓은 가전 앞을 차례로. 누르면 걸어서 가고, '한 번에 둘러보기'는 끝까지 이어서 간다
   const TOUR_STAY_MS = 2200; // 한 곳에서 머무는 시간
   const TOUR_DECOR = new Set(["decor:sofa", "decor:bed", "decor:sink", "decor:island"]);

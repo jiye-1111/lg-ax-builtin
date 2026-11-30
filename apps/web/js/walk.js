@@ -1,5 +1,7 @@
 // 1인칭 둘러보기 순수 로직: 눈높이, 걷는 방향, 벽·가구·제품 충돌 (three.js 없이 계산만)
 // 좌표: 평면 (x, y) = 3D (x, z). 카메라 yaw 0 = -z를 본다 (three.js 기본), 왼쪽으로 돌면 yaw가 커진다.
+import { roomOutline } from "./symbols.js";
+
 export const EYE_H = 1.6;     // 눈높이 (m)
 export const RADIUS = 0.25;   // 몸 반지름 (m): 어깨 폭 절반쯤
 export const WALK = 1.4;      // 걷는 빠르기 (m/s)
@@ -9,40 +11,99 @@ const MAX_STEP = RADIUS / 3;  // 한 번에 이보다 길게 움직이면 잘게
 /** 회전 상자: 가운데 c, 반폭 hw·반깊이 hd, 폭 축 u = (cos a, sin a). glb.py 회전 규칙과 같다. */
 const obb = (c, w, d, a) => ({ c, hw: w / 2, hd: d / 2, u: [Math.cos(a), Math.sin(a)] });
 
-/** room.json + 놓은 제품 + 치운 가구 id → 충돌용 세계 */
-export function buildWorld(room, placements = [], hidden = []) {
-  const gone = new Set(hidden || []);
-  const walls = (room.walls || []).map((w) => ({ a: w.start, b: w.end, t: w.thickness_m || 0.1 }));
-  const boxes = [];
-  for (const o of room.objects || []) {
-    if (gone.has(o.object_id)) continue;
-    boxes.push({ id: o.object_id, h: o.bbox_m.h, ...obb([o.position[0], o.position[2]], o.bbox_m.w, o.bbox_m.d, o.yaw_rad || 0) });
+// 걸어서 지나갈 수 있는 구멍: 문, 문짝 없이 뚫린 곳, 바닥까지 내려온 유리문(베란다). 허리 높이 창은 못 넘는다
+const PASS_SILL_M = 0.1, PASS_H_M = 1.8;
+const passable = (o) => o.type !== "window" || ((o.sill_m || 0) <= PASS_SILL_M && o.height_m >= PASS_H_M);
+const PASS_SKUS = new Set(["decor:door", "decor:glassdoor"]); // 꾸미기로 단 문: 벽에 길을 낸다
+const MOUNT_GAP_M = 0.35; // 단 문이 벽에서 이만큼 안에 있어야 그 벽의 문으로 본다 (wifi/scene.js와 같다)
+
+/** 벽 하나를 구멍 [u0, u1] (start에서 잰 거리)을 뺀 토막들로 나눈다 */
+function cutWall(a, b, t, holes) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+  const at = (u) => [a[0] + ((b[0] - a[0]) * u) / L, a[1] + ((b[1] - a[1]) * u) / L];
+  const out = [];
+  let u = 0;
+  for (const [h0, h1] of holes.map(([x, y]) => [Math.max(0, x), Math.min(L, y)]).filter(([x, y]) => y > x).sort((p, q) => p[0] - q[0])) {
+    if (h0 > u + 1e-6) out.push({ a: at(u), b: at(h0), t });
+    u = Math.max(u, h1);
   }
+  if (L > u + 1e-6) out.push({ a: at(u), b: at(L), t });
+  return out;
+}
+
+/** 꾸미기로 단 문을 가장 가까운 나란한 벽의 구멍 [wall_id, u0, u1]으로 바꾼다. 붙일 벽이 없으면 null */
+function mountedHole(p, walls) {
+  const ang = (p.yaw_rad || 0) - Math.PI / 2, w = p.size_m[0];
+  let best = null;
+  for (const v of walls) {
+    const dx = v.end[0] - v.start[0], dz = v.end[1] - v.start[1], L = Math.hypot(dx, dz) || 1;
+    if (Math.abs((Math.cos(ang) * dx) / L + (Math.sin(ang) * dz) / L) < 0.9) continue;
+    const rx = p.center_xz[0] - v.start[0], rz = p.center_xz[1] - v.start[1];
+    const u = (rx * dx + rz * dz) / L, off = Math.abs((-rx * dz + rz * dx) / L);
+    if (u < -0.1 || u > L + 0.1 || off > MOUNT_GAP_M) continue;
+    if (!best || off < best.off) best = { id: v.wall_id, u, off };
+  }
+  return best && [best.id, best.u - w / 2, best.u + w / 2];
+}
+
+export const LEAF_T_M = 0.04; // 문짝 두께
+
+/** 방문 문짝이 열린 자리 (평면도 plan.js 문 기호와 같은 규칙): 문 시작 쪽이 경첩, 집 가운데 쪽으로 90° 연다.
+ *  반환: [{id, hinge, tip, width}] (평면 좌표). 3D에서 걸어 갈 때 문을 이 자리로 연다 */
+export function doorLeaves(room, hiddenOpenings = [], hiddenWalls = []) {
+  const shut = new Set(hiddenOpenings || []), noWall = new Set(hiddenWalls || []);
+  const walls = Object.fromEntries((room.walls || []).filter((w) => !noWall.has(w.wall_id)).map((w) => [w.wall_id, w]));
+  const pts = (room.walls || []).flatMap((w) => [w.start, w.end]);
+  const cx = (Math.min(...pts.map((p) => p[0])) + Math.max(...pts.map((p) => p[0]))) / 2;
+  const cy = (Math.min(...pts.map((p) => p[1])) + Math.max(...pts.map((p) => p[1]))) / 2;
+  const out = [];
+  for (const o of room.openings || []) {
+    const w = walls[o.wall_id];
+    if (!w || o.type !== "door" || shut.has(o.opening_id)) continue;
+    const dx = w.end[0] - w.start[0], dy = w.end[1] - w.start[1], L = Math.hypot(dx, dy) || 1;
+    const p1 = [w.start[0] + (dx * o.offset_m) / L, w.start[1] + (dy * o.offset_m) / L];
+    let nx = -dy / L, ny = dx / L;
+    if ((p1[0] + nx - cx) ** 2 + (p1[1] + ny - cy) ** 2 > (p1[0] - cx) ** 2 + (p1[1] - cy) ** 2) { nx = -nx; ny = -ny; }
+    out.push({ id: o.opening_id, hinge: p1, tip: [p1[0] + nx * o.width_m, p1[1] + ny * o.width_m], width: o.width_m });
+  }
+  return out;
+}
+
+/** room.json + 놓은 제품 + 치운 가구 id → 충돌용 세계.
+ *  ss(scene_state)를 주면 없앤 벽(hidden_walls)·없앤 문(hidden_openings)·옮긴 스캔 가구(object_poses)도 반영한다.
+ *  문·뚫린 곳 자리는 벽을 잘라 길을 낸다 (방에서 방으로 걸어간다) */
+export function buildWorld(room, placements = [], hidden = [], ss = {}) {
+  const gone = new Set(hidden || []), noWall = new Set(ss.hidden_walls || []), shut = new Set(ss.hidden_openings || []);
+  const poses = ss.object_poses || {};
+  const standing = (room.walls || []).filter((w) => !noWall.has(w.wall_id));
+  const holes = new Map(standing.map((w) => [w.wall_id, []]));
+  for (const o of room.openings || []) {
+    if (!o.wall_id || shut.has(o.opening_id) || !passable(o) || !holes.has(o.wall_id)) continue;
+    holes.get(o.wall_id).push([o.offset_m, o.offset_m + o.width_m]);
+  }
+  const boxes = [];
   for (const p of placements || []) {
     if (!p.size_m || !p.center_xz) continue;
+    if (PASS_SKUS.has(p.sku)) {
+      const h = mountedHole(p, standing);
+      if (h) { holes.get(h[0]).push([h[1], h[2]]); continue; } // 문짝은 열려 있는 셈: 상자로 막지 않는다
+    }
     // 제품 yaw는 벽 안쪽 법선 방향 → 상자 회전은 yaw - 90° (glb.py와 같음)
     boxes.push({ id: p.placement_id, h: p.size_m[1], ...obb(p.center_xz, p.size_m[0], p.size_m[2], (p.yaw_rad || 0) - Math.PI / 2) });
   }
-  const xs = walls.flatMap((w) => [w.a[0], w.b[0]]), ys = walls.flatMap((w) => [w.a[1], w.b[1]]);
-  const bounds = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [-5, -5, 5, 5];
-  return { walls, boxes, bounds, poly: outline(room.walls || []) };
-}
-
-/** 벽을 이어 방 외곽 다각형을 만든다 (끝점이 이어지는 순서). 못 이으면 null */
-function outline(walls) {
-  if (walls.length < 3) return null;
-  const left = walls.map((w) => [w.start, w.end]);
-  const pts = [left[0][0], left[0][1]];
-  left.splice(0, 1);
-  const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05;
-  while (left.length) {
-    const last = pts[pts.length - 1];
-    const i = left.findIndex(([s, e]) => same(s, last) || same(e, last));
-    if (i < 0) return null;
-    const [s, e] = left.splice(i, 1)[0];
-    pts.push(same(s, last) ? e : s);
+  for (const o of room.objects || []) {
+    if (gone.has(o.object_id)) continue;
+    const q = poses[o.object_id];
+    const c = q?.center_xz || [o.position[0], o.position[2]], yaw = q ? q.yaw_rad || 0 : o.yaw_rad || 0;
+    boxes.push({ id: o.object_id, h: o.bbox_m.h, ...obb(c, o.bbox_m.w, o.bbox_m.d, yaw) });
   }
-  return pts.slice(0, -1);
+  const walls = standing.flatMap((w) => cutWall(w.start, w.end, w.thickness_m || 0.1, holes.get(w.wall_id)));
+  // 걸어 가면 문이 열린다: 열린 문짝도 얇은 벽처럼 부딪힌다 (문 뒤로는 못 지나간다)
+  for (const d of doorLeaves(room, ss.hidden_openings, ss.hidden_walls)) walls.push({ a: d.hinge, b: d.tip, t: LEAF_T_M, leaf: d.id });
+  const xs = standing.flatMap((w) => [w.start[0], w.end[0]]), ys = standing.flatMap((w) => [w.start[1], w.end[1]]);
+  const bounds = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [-5, -5, 5, 5];
+  // 방이 여러 개여도 바깥벽을 한 바퀴 돈 외곽으로 집 밖에 나가지 않게 한다 (평면도·와이파이와 같은 규칙)
+  return { walls, boxes, bounds, poly: roomOutline(standing) };
 }
 
 function insidePoly([x, y], poly) {

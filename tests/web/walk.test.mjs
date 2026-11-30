@@ -107,3 +107,99 @@ test("둘러보기: 화면을 끝에서 끝까지 끌어도 시야각의 절반�
   assert.ok(lookRadPerPx(70, 420) < 0.0016, "마우스를 잠그던 예전(픽셀당 0.0016)보다 천천히");
   assert.ok(Number.isFinite(lookRadPerPx(60, 0)));
 });
+
+// ---- 방 사이로 넘어가기: 두 방 (왼쪽 0~3, 오른쪽 3~6) 가운데 칸막이 벽 w5에 문 d1 (y 1.0~1.9) ----
+const TWO = {
+  walls: [
+    { wall_id: "w1", start: [0, 0], end: [6, 0], thickness_m: 0.2 },
+    { wall_id: "w2", start: [6, 0], end: [6, 3], thickness_m: 0.2 },
+    { wall_id: "w3", start: [6, 3], end: [0, 3], thickness_m: 0.2 },
+    { wall_id: "w4", start: [0, 3], end: [0, 0], thickness_m: 0.2 },
+    { wall_id: "w5", start: [3, 0], end: [3, 3], thickness_m: 0.1 },
+  ],
+  openings: [{ opening_id: "d1", type: "door", wall_id: "w5", offset_m: 1.0, width_m: 0.9, height_m: 2.1, sill_m: 0 }],
+  objects: [],
+};
+const walkTo = (p, goal, w, secs = 8) => {
+  for (let i = 0; i < secs * 60; i++) {
+    const dx = goal[0] - p[0], dz = goal[1] - p[1], n = Math.hypot(dx, dz);
+    if (n < 0.05) break;
+    p = step(p, [(dx / n) * WALK_DT, (dz / n) * WALK_DT], w);
+  }
+  return p;
+};
+const WALK_DT = 1.4 / 60;
+const inRight = (p) => p[0] > 3.3;
+
+test("문이 있는 칸막이 벽은 문 자리로 지나간다", () => {
+  const w = buildWorld(TWO, [], []);
+  assert.equal(isBlocked([3, 1.45], w), false, "문 가운데에 설 수 있다");
+  assert.equal(isBlocked([3, 0.5], w), true, "문 없는 곳은 벽");
+  const p = walkTo([1.5, 1.45], [4.5, 1.45], w);
+  assert.ok(inRight(p), `오른쪽 방으로 넘어감: ${p}`);
+});
+
+test("문 쪽으로 비스듬히 걸어도 문틀에 걸려 멈추지 않는다", () => {
+  const w = buildWorld(TWO, [], []);
+  // 문보다 아래쪽에서 출발해 오른쪽 방 위쪽을 향해 간다: 문틀 모서리에 먼저 닿는다
+  let p = walkTo([2.5, 0.75], [3.6, 1.45], w, 3);
+  p = walkTo(p, [4.5, 1.45], w, 3);
+  assert.ok(inRight(p), `문틀을 따라 미끄러져 들어감: ${p}`);
+});
+
+test("좁은 문(70 cm)도 지나간다", () => {
+  const narrow = { ...TWO, openings: [{ ...TWO.openings[0], width_m: 0.7 }] };
+  const w = buildWorld(narrow, [], []);
+  const p = walkTo([1.5, 1.35], [4.5, 1.35], w);
+  assert.ok(inRight(p), `${p}`);
+});
+
+test("벽 끝 문짝 없이 뚫린 곳(opening)과 바닥까지 내려온 유리문도 지나간다", () => {
+  const open = { ...TWO, openings: [{ ...TWO.openings[0], type: "opening" }] };
+  assert.ok(inRight(walkTo([1.5, 1.45], [4.5, 1.45], buildWorld(open, [], []))));
+  const glass = { ...TWO, openings: [{ ...TWO.openings[0], type: "window", sill_m: 0, height_m: 2.1 }] };
+  assert.ok(inRight(walkTo([1.5, 1.45], [4.5, 1.45], buildWorld(glass, [], []))));
+  const win = { ...TWO, openings: [{ ...TWO.openings[0], type: "window", sill_m: 0.9, height_m: 1.2 }] };
+  assert.equal(inRight(walkTo([1.5, 1.45], [4.5, 1.45], buildWorld(win, [], []))), false, "허리 높이 창은 못 넘는다");
+});
+
+test("없앤 문은 벽, 없앤 벽은 지나간다, 옮긴 스캔 가구는 옮긴 자리에서 부딪힌다", () => {
+  const shut = buildWorld(TWO, [], [], { hidden_openings: ["d1"] });
+  assert.equal(isBlocked([3, 1.45], shut), true);
+  const gone = buildWorld(TWO, [], [], { hidden_walls: ["w5"], hidden_openings: ["d1"] });
+  assert.equal(isBlocked([3, 0.5], gone), false);
+  const room = { ...ROOM, objects: [ROOM.objects[0]] };
+  const moved = buildWorld(room, [], [], { object_poses: { o1: { center_xz: [1, 1], yaw_rad: 0 } } });
+  assert.equal(isBlocked([3, 2], moved), false, "원래 자리는 비었다");
+  assert.equal(isBlocked([1, 1], moved), true, "옮긴 자리에서 막힌다");
+});
+
+test("꾸미기로 단 문(decor:door)은 그 벽에 길을 낸다, 문짝 상자로 막지 않는다", () => {
+  const noDoor = { ...TWO, openings: [] };
+  const pl = [{ placement_id: "p9", sku: "decor:door", center_xz: [3, 1.45], size_m: [0.9, 2.1, 0.05], yaw_rad: 0 }];
+  const w = buildWorld(noDoor, pl, []);
+  assert.equal(isBlocked([3, 1.45], w), false);
+  assert.ok(inRight(walkTo([1.5, 1.45], [4.5, 1.45], w)));
+  assert.equal(isBlocked([3, 0.5], w), true, "문 옆 벽은 그대로");
+});
+
+test("방이 여러 개라 벽이 한 줄로 안 이어져도 집 밖으로는 못 나간다", () => {
+  const w = buildWorld(TWO, [], []);
+  assert.equal(isBlocked([-0.5, 1.5], w), true);
+  assert.equal(isBlocked([7, 1.5], w), true);
+});
+
+test("열린 문짝: 평면도처럼 문 시작 쪽 경첩에서 집 가운데 쪽으로 90° 열린 자리, 그 문짝에도 부딪힌다", async () => {
+  const { doorLeaves } = await import("../../apps/web/js/walk.js");
+  const [leaf] = doorLeaves(TWO);
+  assert.equal(leaf.id, "d1");
+  assert.deepEqual(leaf.hinge, [3, 1]);
+  assert.ok(Math.abs(Math.abs(leaf.tip[0] - 3) - 0.9) < 1e-9 && Math.abs(leaf.tip[1] - 1) < 1e-9, `${leaf.tip}`);
+  const w = buildWorld(TWO, [], []);
+  const side = Math.sign(leaf.tip[0] - 3);
+  assert.equal(isBlocked([3 + side * 0.5, 1.05], w), true, "문짝 바로 옆");
+  assert.equal(isBlocked([3 + side * 0.5, 1.45], w), false, "문 가운데 줄은 비었다");
+  assert.equal(doorLeaves(TWO, ["d1"]).length, 0, "없앤 문은 문짝도 없다");
+  const open = { ...TWO, openings: [{ ...TWO.openings[0], type: "opening" }] };
+  assert.equal(doorLeaves(open).length, 0, "문짝 없이 뚫린 곳");
+});
