@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import math
+
 from .cabinet import _designed
 
 SCHEMA = 2
@@ -123,6 +125,8 @@ def geometry(rule: dict, cfg: dict) -> dict:
         "top_gap_mm": None if inner["h"] is None else _v(inner["h"] - oh),
         "panels": panels(cfg),
         "door_w_mm": door_w, "outline_mm": {"w": ow, "h": oh, "d": od},
+        "door_bottom_mm": None if "toe_type_mm" not in prod else _v(prod["toe_type_mm"]["v"] + (0 if inner["h"] is None else
+                                                                  min(max(inner["h"] - oh, 0), prod["leg_max_mm"]["v"]))),
     }
 
 
@@ -211,9 +215,12 @@ def _front_items(rule: dict, cfg: dict, g: dict, ctx: dict, d_item: dict) -> lis
             out.append(_it(f"front_{s}", "front", lab, "fit", need=0, need_text="0 (±2)", have=diff, source="designed", note="앞면이 한 줄로 맞아요"))
         else:
             fixed = nb.get("mode") == "existing"
+            mine = "tall" if rule["category"] == "refrigerator" else "base"
+            cross = nb.get("band") not in (None, mine)
             out.append(_it(f"front_{s}", "front", lab, "conditional", need=0, need_text="0 (±2)", have=diff, source="measured" if fixed else "designed",
                            note=f"옆 장 문이 {abs(diff):,} mm {'앞으로 나와' if diff > 0 else '뒤로 들어가'} 있어요",
                            action="실측한 기존 장이라 크기를 바꾸지 않았어요. 가전 쪽 깊이를 맞출지 정해 주세요" if fixed
+                           else "상판이 있는 하부장과 키큰 가전장은 앞면 줄이 원래 달라요. 하부장 깊이를 바꿀지 정해 주세요" if cross
                            else "'앞면 맞추기'를 누르면 옆 장 깊이를 맞춰 미리 보여 줘요", recheck="앞면을 맞추면 문 열림을 다시 봐요"))
     return out
 
@@ -221,9 +228,8 @@ def _front_items(rule: dict, cfg: dict, g: dict, ctx: dict, d_item: dict) -> lis
 def _fridge_doors(rule: dict, cfg: dict, g: dict, ctx: dict) -> list[dict]:
     dr = rule["product"]["door"]
     need = dr["side_clear_mm"]
-    reach = max(lf["w"] for lf in dr["leaves"]) + dr["thick_mm"]  # 문이 앞으로 쓸고 나가는 길이
     p = cfg["parts"]
-    out = []
+    out = [_door_sweep(rule, g, ctx)]
     for lf in dr["leaves"]:
         s = lf["hinge"]
         side_ko = "왼쪽" if s == "l" else "오른쪽"
@@ -240,9 +246,6 @@ def _fridge_doors(rule: dict, cfg: dict, g: dict, ctx: dict) -> list[dict]:
             for h in nb.get("handles_mm") or []:
                 if front + h.get("out", HANDLE_OUT) > 1:
                     hits.append((to_edge + h["from_edge"], f"{nb.get('label') or '옆 장'} 손잡이", "handle"))
-        for ob in ctx.get("front") or []:
-            if ob.get("dist_mm") is not None and ob["dist_mm"] < reach and ob.get("side") in (s, None):
-                hits.append((min(need - 1, ob.get("lateral_mm", 0)), ob["label"], "front"))
         lab = f"{side_ko} 문 110° 열림 (측면 {need} mm)"
         if not hits:
             out.append(_it(f"door_{s}", "door", lab, "fit", need=need, have=None, need_text=f"{need} 이상", source="guide",
@@ -256,12 +259,27 @@ def _fridge_doors(rule: dict, cfg: dict, g: dict, ctx: dict) -> list[dict]:
         more = _v(need - dist)
         act = {"wall": f"필러를 {more} mm 더 넓히거나 냉장고장을 벽에서 {more} mm 더 띄워요 (필러는 가전 칸 밖이라 안쪽 폭은 그대로예요)",
                "handle": f"옆 장과 {more} mm 띄우거나, 옆 장 손잡이를 푸시(손잡이 없음)로 바꿔요",
-               "panel": f"옆 장 깊이를 줄여 앞면을 맞추거나 {more} mm 띄워요",
-               "front": f"{what}을 옮겨 문 앞 {reach} mm를 비워요"}[kind]
+               "panel": f"옆 장 깊이를 줄여 앞면을 맞추거나 {more} mm 띄워요"}[kind]
         out.append(_it(f"door_{s}", "door", lab, "no_fit", need=need, have=dist, need_text=f"{need} 이상", source="designed",
                        note=f"문을 110°까지 열면 {what}에 걸려요 ({need} mm 필요, {dist:,} mm)", action=act,
                        recheck="자리·필러·손잡이를 바꾸면 다시 봐요", ref=dr["src"]))
     return out
+
+
+def _door_sweep(rule: dict, g: dict, ctx: dict) -> dict:
+    """냉장고 문 앞: 문짝이 쓸고 나가는 반경 안에 물건(아일랜드·가구)이 있으면 막힌다. 반경은 문 폭·두께로 계산한 값."""
+    dr = rule["product"]["door"]
+    reach = _v(round(max(math.hypot(lf["w"], dr["thick_mm"]) for lf in dr["leaves"])))
+    basis = f"문 폭 {max(lf['w'] for lf in dr['leaves'])} mm·두께 {dr['thick_mm']} mm로 계산한 반경 (공식 값 아님)"
+    obs = [ob for ob in ctx.get("front") or [] if ob.get("dist_mm") is not None]
+    near = min(obs, key=lambda ob: ob["dist_mm"]) if obs else None
+    if near is None or near["dist_mm"] - g["front_off_mm"] >= reach:
+        return _it("door_front", "door", "문 앞 열림 공간", "fit", need=reach, need_text=f"{reach} 이상", have=near and _v(near["dist_mm"] - g["front_off_mm"]),
+                   source="designed", need_basis=basis, note="문이 쓸고 나가는 범위 안에 물건이 없어요", ref=dr["src"])
+    have = _v(near["dist_mm"] - g["front_off_mm"])
+    return _it("door_front", "door", "문 앞 열림 공간", "no_fit", need=reach, need_text=f"{reach} 이상", have=have, source="designed", need_basis=basis,
+               note=f"문을 열면 {near['label']}에 닿아요 ({reach} mm 필요, {have:,} mm)", action=f"{near['label']}을 {_v(reach - have)} mm 더 떨어뜨려요",
+               recheck="물건을 옮기면 다시 봐요", ref=dr["src"])
 
 
 def _dw_items(rule: dict, cfg: dict, g: dict, ctx: dict) -> list[dict]:
@@ -427,3 +445,33 @@ def propose_outer(rule: dict, cfg: dict) -> dict:
     want = propose_inner(rule)
     top = p.get("upper_h", 0) if cfg["kind"] == "fridge" else p.get("counter", 0)
     return {"w": _v(want["w"] + _side(p, "l") + _side(p, "r")), "h": _v(want["h"] + top), "d": _v(want["d"] + p.get("back", 0))}
+
+
+_STATUS = {"fit": "ok", "conditional": "check", "no_fit": "blocked", "unknown": "none"}
+
+
+def as_check(rv: dict, product) -> dict:
+    """장 판정(cab_check) 자리에 넣는 모양. 예전 판정 화면·세트 보고가 읽는 칸을 채우고, 전체 검토는 review에 둔다."""
+    g = rv["geometry"]
+    items = [i for gr in rv["groups"] for i in gr["items"]]
+    axes = []
+    for i in items:
+        if i["code"] not in ("w", "h", "d"):
+            continue
+        short = None if i["have_mm"] is None else (_v(i["need_mm"] - i["have_mm"]) if i["need_mm"] is not None and i["have_mm"] < i["need_mm"] else 0)
+        axes.append({"axis": i["code"], "label": AXIS_KO[i["code"]], "need_mm": i["need_mm"], "need_text": i["need_text"], "recommend_mm": (rv["propose_mm"] or {}).get(i["code"]),
+                     "have_mm": i["have_mm"], "short_mm": short, "over_mm": 0, "source": i["source"], "source_ko": i["source_ko"],
+                     "basis": i.get("basis", ""), "note": i["note"], "verdict": i["verdict"]})
+    checks = [{"code": i["code"], "label": i["label"], "status": _STATUS[i["verdict"]], "detail": i["note"]}
+              for i in items if i["code"] not in ("w", "h", "d")]
+    off = g["front_off_mm"]
+    out = {"sku": product.sku, "mode": rv["mode"], "inside_mm": {**g["inner_mm"], "source": g["inner_src"]["w"]},
+           "outline": {a: {"product_mm": g["outline_mm"][a], "have_mm": g["inner_mm"][a],
+                           "fits": None if g["inner_mm"][a] is None else g["inner_mm"][a] >= g["outline_mm"][a]} for a in "whd"},
+           "front": None if g["inner_mm"]["d"] is None else {"offset_mm": off, "state": "flush" if off <= FRONT_TOL else "protrudes"},
+           "verdict": rv["verdict"], "verdict_ko": rv["verdict_ko"], "rule_id": rv["rule_id"], "rule_title": rv["rule_title"],
+           "axes": axes, "checks": checks, "source_url": rv["sources"]["guide"]["url"], "source_title": rv["rule_title"], "checked_at": rv["checked_at"],
+           "scope": rv["scope"], "summary": rv["summary"], "review": rv}
+    if g.get("door_bottom_mm") is not None:  # 3D 문 열림 근사용 (식기세척기 문 밑 높이)
+        out["door_bottom_mm"] = g["door_bottom_mm"]
+    return out

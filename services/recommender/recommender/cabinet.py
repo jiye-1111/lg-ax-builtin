@@ -256,6 +256,10 @@ def suggest(kind: str, rule: dict | None, base: dict | None = None) -> dict | No
     if not rule:
         return None
     cfg = normalize({**(base or {}), "kind": kind, "mode": "new"})
+    if rule.get("schema") == 2:  # 가전 기준 맞춤장: 공식 조건으로 잡은 안쪽 + 판재 (recommender.bay)
+        from .bay import propose_outer
+        cfg["outer_mm"] = propose_outer(rule, cfg)
+        return normalize(cfg)
     want = {a: rule["axes"][a]["recommend"] for a in "whd"}
     p = cfg["parts"]
     cfg["outer_mm"] = {

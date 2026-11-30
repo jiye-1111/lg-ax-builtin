@@ -138,7 +138,7 @@ def test_existing_cabinet_measured_values_survive_appliance_change(c, pid):
 
 
 def test_unsupported_model_gets_no_build_dims(c, pid):
-    fr = placed_fridge(c, pid, sku="G646SVV091")   # 이 모델은 schema 2 규칙이 없다
+    fr = placed_fridge(c, pid, sku="D646GBB041")   # 공식 설치 기준을 확인하지 않은 모델
     rep = wrap(c, pid, fr)
     mod = next(m for m in rep["modules"] if m["kind"] == "fridge")
     assert mod["bay"] is None

@@ -131,6 +131,17 @@ def test_fridge_filler_to_wall_blocks_door(cat):
     assert "필러" in door["action"] and "63" in door["action"]
 
 
+def test_fridge_island_in_front_blocks_door_sweep(cat):
+    """문 앞 물건: 문짝이 쓸고 나가는 반경(문 폭·두께로 계산) 안에 아일랜드가 있으면 막힌다."""
+    rep = bay.review(FR, cat.get("G646GBB341"), fridge_cab(), {"front": [{"label": "아일랜드", "dist_mm": 300}]})
+    f = item(rep, "door_front")
+    assert f["verdict"] == "no_fit" and f["have_mm"] == 300 and f["need_mm"] == 447
+    assert "아일랜드" in f["note"] and "계산" in f["need_basis"]
+    assert item(rep, "door_l")["verdict"] == "fit"     # 옆 열림과 따로 본다
+    far = bay.review(FR, cat.get("G646GBB341"), fridge_cab(), {"front": [{"label": "아일랜드", "dist_mm": 1200}]})
+    assert item(far, "door_front")["verdict"] == "fit"
+
+
 def test_fridge_pair_install_is_not_supported(cat):
     rep = bay.review(FR, cat.get("G646GBB341"), fridge_cab(), {"pair": True})
     assert rep["verdict"] == "unknown" and rep["propose_mm"] is None
