@@ -228,7 +228,7 @@ export function wallPieces(L, H, holes) {
 }
 
 /** 조각들을 벽 한 장의 모양으로 합친다 (벽은 1×1×1 상자를 늘린 것이라 0~1 좌표로 만든다). */
-function piecesGeometry(pieces, L, H) {
+export function piecesGeometry(pieces, L, H) {
   const pos = [], nor = [], uv = [];
   for (const [u0, u1, v0, v1] of pieces) {
     const b = new THREE.BoxGeometry((u1 - u0) / L, (v1 - v0) / H, 1).toNonIndexed();
@@ -573,15 +573,25 @@ function fittedOpening(o, t, roomMid) {
   if (front.dot(roomMid.clone().sub(o.position)) < 0) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
   const byMat = new Map();
   g.updateMatrixWorld(true);
+  // 여닫이문의 문짝은 따로 묶는다: 걸어 볼 때 경첩을 축으로 열린다 (viewer swingDoors)
+  let hinge = null;
+  if (o.userData.kind === "door") g.traverse((m) => {
+    if (!m.isMesh || m.name !== "leaf") return;
+    const b = new THREE.Box3().setFromObject(m);
+    hinge = new THREE.Vector3(b.min.x, 0, b.max.z); // 문짝 앞면 왼쪽 모서리
+  });
   g.traverse((m) => {
     if (!m.isMesh) return;
+    const swings = !!hinge && m.name.startsWith("leaf");
     const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    if (swings) geo.translate(-hinge.x, 0, -hinge.z);
     for (const k of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(k)) geo.deleteAttribute(k);
-    if (!byMat.has(m.material.name)) byMat.set(m.material.name, { mat: m.material, geos: [] });
-    byMat.get(m.material.name).geos.push(geo);
+    const key = (swings ? "leaf:" : "") + m.material.name;
+    if (!byMat.has(key)) byMat.set(key, { name: m.material.name, mat: m.material, geos: [], swings });
+    byMat.get(key).geos.push(geo);
   });
   const out = [];
-  for (const [name, { mat, geos }] of byMat) {
+  for (const { name, mat, geos, swings } of byMat.values()) {
     const merged = mergeGeometries(geos);
     geos.forEach((x) => x.dispose());
     if (!merged) continue;
@@ -592,6 +602,11 @@ function fittedOpening(o, t, roomMid) {
     m.receiveShadow = name !== "glass";
     m.position.set(o.position.x, o.position.y - s.y / 2, o.position.z);
     m.quaternion.copy(q);
+    if (swings) {
+      m.position.add(hinge.clone().applyQuaternion(q));
+      const n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      m.userData.leaf = { q: q.clone(), c: [o.position.x, o.position.z], n: [n.x, n.z], ang: 0, side: 1, pass: false };
+    }
     m.userData.shared = true;
     m.raycast = () => {}; // 고르기는 원래 상자가 맡는다
     out.push(m);

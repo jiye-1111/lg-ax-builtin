@@ -7,7 +7,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { lookRadPerPx } from "./walk.js";
 import { wantVelocity, ease, isMoving } from "./camkeys.js";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
-import { EYE_H, RUN, WALK, isBlocked, moveVector, spawnPoint, step } from "./walk.js";
+import { EYE_H, RUN, WALK, easeVel, isBlocked, moveVector, spawnPoint, step } from "./walk.js";
 import { lookYaw } from "./stops.js";
 import { pointerAngle, turnTo, snapTurn, degLabel } from "./rotring.js";
 import { reachOf, HANDLE_OUT_M } from "./stretch.js";
@@ -25,7 +25,7 @@ import { WALK_SPEED, pathLength, poseAt, smoothPath, tourClock } from "./walker.
 import { makeWifiLayer } from "./wifi/heat3d.js";
 import { buildCabinet, leafMesh, cabOf } from "./cabinet3d.js";
 import { createG646Controller } from "./rigs/g646.js";
-import { dressRoom, furnish, shadowShell, cutWalls, outlineGeometry, furnitureTemplate, fitFurniture, tintFurniture, glassLook, WIDE_DOOR_M, WIDE_WINDOW_M } from "./room3d.js";
+import { dressRoom, furnish, shadowShell, cutWalls, wallPieces, piecesGeometry, outlineGeometry, furnitureTemplate, fitFurniture, tintFurniture, glassLook, WIDE_DOOR_M, WIDE_WINDOW_M } from "./room3d.js";
 
 const VERDICT_HEX = { fit: 0x1e7a4f, conditional: 0x1e7a4f, no_fit: 0xb3261e, unknown: 0x5b6370 };
 // 고른 것도 판정 색 그대로 (빨강 = 안 들어감으로 읽히므로 선택·필요 공간에 LG 레드를 쓰지 않는다)
@@ -57,7 +57,7 @@ const GLAZED = new Set(["decor:window", "decor:glassdoor"]); // 벽에 다는 �
 // 넓게 늘린 창은 네 짝짜리 모델로 그린다 (두 짝을 늘리면 한 짝이 너무 넓어진다)
 const modelKey = (p) => (p.sku === "decor:glassdoor" && p.size_m?.[0] >= WIDE_DOOR_M ? "decor:glassdoor4"
   : p.sku === "decor:window" && p.size_m?.[0] >= WIDE_WINDOW_M ? "decor:window4" : p.sku);
-const DOOR_SKU = "decor:door", DOOR_JAMB_M = 0.036, DOOR_FACE_M = 0.018, DOOR_OPEN_RAD = (78 * Math.PI) / 180; // 문짝 왼쪽 끝과 앞면 자리: build_furniture.py door와 같게
+const WALL_SKU = "decor:wall", DOOR_SKU = "decor:door", DOOR_JAMB_M = 0.036, DOOR_FACE_M = 0.018, DOOR_OPEN_RAD = (78 * Math.PI) / 180; // 문짝 왼쪽 끝과 앞면 자리: build_furniture.py door와 같게
 
 // 제품 모델: 한 번 받아 두고 배치마다 복제한다 (화면을 바꿔도 다시 받지 않는다)
 const MODEL_DIR = "models/products/";
@@ -404,9 +404,11 @@ export function makeViewer(el, handlers = {}) {
       }
     }
   };
+  let wakeAt = 0; // 이때까지는 서 있어도 계속 그린다 (화면 크기가 바뀌었거나 문이 움직일 때)
   const resize = () => {
     const w = el.clientWidth, h = el.clientHeight;
     if (!w || !h) return;
+    wakeAt = performance.now();
     const pr = Math.min(devicePixelRatio, 1.5);
     if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); }
     renderer.setSize(w, h);
@@ -442,6 +444,9 @@ export function makeViewer(el, handlers = {}) {
   };
   document.addEventListener("keydown", onWalkKey, true);
   document.addEventListener("keyup", onWalkKey, true);
+  // 다른 창으로 갔다 오면 키를 뗀 것을 못 받아 혼자 계속 걷는다 → 창을 떠나면 다 뗀 것으로
+  const dropWalkKeys = () => { if (walk) walk.keys = {}; };
+  addEventListener("blur", dropWalkKeys);
   const walkHud = document.createElement("div");
   walkHud.className = "walk-hud";
   walkHud.hidden = true;
@@ -486,21 +491,55 @@ export function makeViewer(el, handlers = {}) {
     cam.quaternion.setFromEuler(euler);
     if (g.s >= g.len && Math.abs(off) < 0.03 && Math.abs(g.pitch - euler.x) < 0.03) { walk.glide = null; g.done?.(); }
   };
+  const LOOK_TAU = 0.045, DOOR_NEAR_M = 1.7, DOOR_TAU = 0.16; // 끌어서 둘러볼 때 따라오는 시간(초), 문이 열리는 거리와 시간
+  // 방 사이 문: 가까이 가면 걸어가는 쪽으로 열리고, 지나가면 닫힌다
+  const swingDoors = (dt) => {
+    let moving = false;
+    const k = 1 - Math.exp(-dt / DOOR_TAU);
+    for (const m of doorLeaves) {
+      const L = m.userData.leaf;
+      if (!m.parent) continue;
+      const dx = cam.position.x - L.c[0], dz = cam.position.z - L.c[1];
+      const near = !!walk && L.pass && Math.hypot(dx, dz) < DOOR_NEAR_M;
+      if (near && Math.abs(L.ang) < 0.02) L.side = dx * L.n[0] + dz * L.n[1] >= 0 ? -1 : 1; // 내가 선 쪽 반대로 연다
+      const want = near ? L.side * DOOR_OPEN_RAD : 0;
+      if (Math.abs(want - L.ang) < 1e-3) { if (L.ang !== want) { L.ang = want; moving = true; } else continue; }
+      else { L.ang += (want - L.ang) * k; moving = true; }
+      m.quaternion.copy(L.q).multiply(_doorQ.setFromAxisAngle(_up, -L.ang));
+    }
+    return moving;
+  };
+  const _doorQ = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+  let doorLeaves = [], doorsBusy = false;
+  const markDoors = () => { // 지나다닐 수 있는 문만 열린다 (현관문은 닫아 둔다)
+    const pass = walk?.world.doors || [];
+    for (const m of doorLeaves) m.userData.leaf.pass = pass.some((c) => Math.hypot(c[0] - m.userData.leaf.c[0], c[1] - m.userData.leaf.c[1]) < 0.4);
+  };
   const walkTick = (dt) => {
-    if (walk.glide) { glideTick(dt); return; }
+    doorsBusy = swingDoors(dt);
+    if (walk.glide) { walk.vel = [0, 0]; walk.lookPend = [0, 0]; glideTick(dt); return; }
     euler.setFromQuaternion(cam.quaternion);
     const k = walk.keys;
     lookVel = ease(lookVel, [((k.tl ? 1 : 0) - (k.tr ? 1 : 0)) * TURN_RAD_S, ((k.tu ? 1 : 0) - (k.td ? 1 : 0)) * NOD_RAD_S, 0], dt);
-    if (Math.abs(lookVel[0]) > 0.002 || Math.abs(lookVel[1]) > 0.002) {
-      euler.y += lookVel[0] * dt;
-      euler.x = Math.max(-1.4, Math.min(1.4, euler.x + lookVel[1] * dt));
+    // 끌어서 둘러보기: 마우스가 띄엄띄엄 알려 줘도 화면은 매끄럽게 따라 돈다
+    const lk = 1 - Math.exp(-dt / LOOK_TAU), pend = walk.lookPend;
+    const dy = pend[0] * lk + lookVel[0] * dt, dx = pend[1] * lk + lookVel[1] * dt;
+    pend[0] -= pend[0] * lk; pend[1] -= pend[1] * lk;
+    if (Math.abs(dy) > 1e-5 || Math.abs(dx) > 1e-5) {
+      euler.y += dy;
+      euler.x = Math.max(-1.4, Math.min(1.4, euler.x + dx));
       euler.z = 0;
       cam.quaternion.setFromEuler(euler);
     }
-    const d = moveVector(euler.y, walk.keys, walk.keys.run ? RUN : WALK, dt);
-    if (d[0] || d[1]) {
-      const p = step([cam.position.x, cam.position.z], d, walk.world);
+    // 걷기: 누르면 바로 최고 빠르기가 아니라 짧게 빨라지고, 떼면 짧게 선다
+    walk.vel = easeVel(walk.vel, moveVector(euler.y, k, k.run ? RUN : WALK, 1), dt);
+    const [vx, vz] = walk.vel;
+    if (vx || vz) {
+      const from = [cam.position.x, cam.position.z];
+      const p = step(from, [vx * dt, vz * dt], walk.world);
       cam.position.set(p[0], EYE_H, p[1]);
+      // 벽에 막혀 덜 갔으면 빠르기도 그만큼만 (벽에서 돌아설 때 밀리는 느낌이 없게)
+      if (dt > 0 && Math.hypot(p[0] - from[0] - vx * dt, p[1] - from[1] - vz * dt) > 1e-5) walk.vel = [(p[0] - from[0]) / dt, (p[1] - from[1]) / dt];
     }
   };
   const ceilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xf6f6f3, roughness: 0.95 }));
@@ -522,7 +561,25 @@ export function makeViewer(el, handlers = {}) {
   // 움직이는 동안에는 후처리(접촉 그림자)를 쉬고 가볍게 그리다가, 멈추면 다시 곱게 그린다. 빠른 PC는 늘 곱게 그린다.
   const SLOW_FRAME_MS = 28, SETTLE_MS = 220;
   const seenPos = new THREE.Vector3(), seenQuat = new THREE.Quaternion();
-  let fullMs = 0, lastBusy = 0, prevFull = false, liteFrames = 0, forceLite = false;
+  const WALK_SLOW_FRAME_MS = 19; // 걸을 때는 60장에 못 미치면 바로 가볍게 그린다 (걷는 화면은 끊김이 더 잘 보인다)
+  const QUIET_MS = 500, QUIET_EVERY_MS = 150; // 걷다가 가만히 서 있으면 가끔만 다시 그린다 → 다시 걸을 때 첫 장이 안 밀린다
+  let fullMs = 0, lastBusy = 0, liteFrames = 0, forceLite = false;
+  let warmNeeded = false, warmSig = "", warmCount = 0, drawnAt = 0, skipped = 0, fullRun = 0;
+  // 처음 화면에 들어오는 물건은 그리는 준비(셰이더·그림 올리기)에 한참 걸려 걷다가 멈칫한다.
+  // 걷기 시작할 때 안 보이는 것까지 한 번 그려 두면 돌아볼 때 멈칫하지 않는다.
+  const warmUp = () => {
+    warmNeeded = false; warmCount += 1;
+    const culled = [];
+    scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isLine || o.isPoints)) { o.frustumCulled = false; culled.push(o); } });
+    const auto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = true;
+    composer.render();
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(null);
+    renderer.render(scene, cam);
+    renderer.shadowMap.autoUpdate = auto;
+    culled.forEach((o) => { o.frustumCulled = true; });
+  };
   let sunBusy = false; // 해가 새 자리로 옮겨 가는 중 (시각을 바꿨을 때)
   // 문짝에 방 안이 비치게: 방 가운데에서 둘러본 모습을 작게 한 번 찍어 반짝이는 면에만 입힌다.
   // 배치가 바뀌고 손을 뗀 뒤에만 다시 찍는다 (매 장면마다 찍지 않으니 느린 PC에서도 가볍다).
@@ -548,12 +605,16 @@ export function makeViewer(el, handlers = {}) {
   };
   const renderFrame = (now, dtMs) => {
     if (roomEnvDirty && now - lastBusy > ROOM_ENV_REST_MS && now - roomEnvAt > ROOM_ENV_EVERY_MS) bakeRoomEnv(now);
-    if (prevFull) fullMs = fullMs ? fullMs * 0.8 + dtMs * 0.2 : dtMs; // 곱게 그린 다음 장까지 걸린 시간
-    const moves = !!held || !!dragging || (walkers.length > 0 && !walkersPaused);
+    if (fullRun >= 2) fullMs = fullMs ? fullMs * 0.8 + dtMs * 0.2 : dtMs; // 곱게 그린 장이 이어질 때 다음 장까지 걸린 시간
+    const moves = !!held || !!dragging || doorsBusy || (walkers.length > 0 && !walkersPaused);
     if (moves || !cam.position.equals(seenPos) || !cam.quaternion.equals(seenQuat)) lastBusy = now;
     seenPos.copy(cam.position); seenQuat.copy(cam.quaternion);
-    const lite = forceLite || (now - lastBusy < SETTLE_MS && fullMs > SLOW_FRAME_MS);
-    prevFull = !lite;
+    if (walk && warmNeeded && now - lastBusy > 120) { warmUp(); fullRun = 0; drawnAt = now; return; }
+    // 걷다가 서 있을 때: 바뀌는 것이 없으면 곱게 그린 화면을 그대로 둔다
+    if (walk && !forceLite && !sunBusy && now - Math.max(lastBusy, wakeAt) > QUIET_MS && now - drawnAt < QUIET_EVERY_MS) { fullRun = 0; skipped += 1; return; }
+    drawnAt = now;
+    const lite = forceLite || (now - lastBusy < SETTLE_MS && fullMs > (walk ? WALK_SLOW_FRAME_MS : SLOW_FRAME_MS));
+    fullRun = lite ? 0 : fullRun + 1;
     if (!lite) { renderer.shadowMap.autoUpdate = true; composer.render(); return; }
     liteFrames += 1;
     renderer.shadowMap.autoUpdate = moves || sunBusy; // 시점만 움직일 때는 그림자를 다시 만들 필요가 없다 (해가 움직이는 중이면 만든다)
@@ -841,6 +902,32 @@ export function makeViewer(el, handlers = {}) {
     out.forEach((m) => { m.castShadow = m.receiveShadow = true; m.userData = { placementId: id, ownMaterial: true, cover: true }; });
     return out;
   };
+  // 세운 벽에 단 문·창 자리 [u0, u1, v0, v1] (벽 가운데 기준 m): 스캔 벽처럼 그 자리를 뚫는다
+  const builtWallHoles = (p, list) => {
+    if (p.sku !== WALL_SKU || !p.size_m) return [];
+    const [w, h, d] = p.size_m, a = (p.yaw_rad ?? Math.PI / 2) - Math.PI / 2, ux = Math.cos(a), uz = Math.sin(a), out = [];
+    for (const q of list || []) {
+      if (!(GLAZED.has(q.sku) || q.sku === DOOR_SKU) || !q.size_m || !q.center_xz) continue;
+      const dx = q.center_xz[0] - p.center_xz[0], dz = q.center_xz[1] - p.center_xz[1];
+      const u = dx * ux + dz * uz, off = Math.abs(-dx * uz + dz * ux), qa = (q.yaw_rad ?? Math.PI / 2) - Math.PI / 2;
+      if (off > d / 2 + 0.15 || Math.abs(u) > w / 2 || Math.abs(Math.cos(qa) * ux + Math.sin(qa) * uz) < 0.95) continue;
+      const y0 = q.base_m || 0;
+      out.push([u - q.size_m[0] / 2, u + q.size_m[0] / 2, y0 - h / 2, y0 + q.size_m[1] - h / 2].map((v) => +v.toFixed(3)));
+    }
+    return out;
+  };
+  const holeWall = (m, [w, h], holes) => {
+    m.updateMatrixWorld(true);
+    m.traverse((o) => {
+      if (!o.isMesh || (o.name !== "wall" && o.name !== "skirt")) return;
+      const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      const cut = o.name === "wall" ? holes : holes.filter((x) => x[2] <= -h / 2 + 0.05).map((x) => [x[0], x[1], -9, 9]); // 걸레받이는 문 자리만 끊는다
+      if (!cut.length) return;
+      o.geometry = piecesGeometry(wallPieces(w, size.y, cut.map((x) => [x[0], x[1], x[2] + h / 2 - mid.y, x[3] + h / 2 - mid.y])), w, size.y);
+      o.userData.shared = false; // 이 벽만의 모양: 지울 때 같이 버린다
+      o.position.copy(mid); o.scale.set(w, size.y, size.z); o.quaternion.identity();
+    });
+  };
   const productBox = (p, { selected = false, preview = false } = {}) => {
     const [w, h, d] = p.size_m;
     const g = new THREE.Group();
@@ -879,6 +966,8 @@ export function makeViewer(el, handlers = {}) {
       if (!preview) bindRig(m, p, g);
       g.add(m);
       if (p.sku === DOOR_SKU) g.add(...doorExtras(m, p, { selected, preview }));
+      const holes = preview ? [] : builtWallHoles(p, last.list);
+      if (holes.length) holeWall(m, p.size_m, holes);
     } else {
       if (p.sku) requestModel(modelKey(p));
       const body = new THREE.Mesh(
@@ -1232,11 +1321,9 @@ export function makeViewer(el, handlers = {}) {
   const onMove = (e) => {
     if (walk) {
       if (look) {
-        euler.setFromQuaternion(cam.quaternion);
         const perPx = lookRadPerPx(cam.fov, renderer.domElement.clientHeight); // 끈 만큼만 돈다
-        euler.y -= (e.clientX - look.x) * perPx; // 마우스가 가는 쪽을 본다
-        euler.x = Math.max(-1.4, Math.min(1.4, euler.x - (e.clientY - look.y) * perPx));
-        cam.quaternion.setFromEuler(euler);
+        walk.lookPend[0] -= (e.clientX - look.x) * perPx; // 마우스가 가는 쪽을 본다 (돌리는 것은 walkTick이 매끄럽게)
+        walk.lookPend[1] -= (e.clientY - look.y) * perPx;
         look = { x: e.clientX, y: e.clientY };
       }
       return;
@@ -1395,7 +1482,7 @@ export function makeViewer(el, handlers = {}) {
         if (model) scene.remove(model);
         if (held?.kind === "object") { held = null; if (grid) grid.visible = false; } // 들고 있던 가구는 새 방으로 바뀜
         model = g.scene;
-        walls = [];
+        walls = []; doorLeaves = [];
         model.traverse((o) => {
           if (o.isMesh) o.material = o.material.clone();
           const kind = o.userData?.kind ?? o.parent?.userData?.kind;
@@ -1413,7 +1500,9 @@ export function makeViewer(el, handlers = {}) {
         walls.push(...dressRoom(model, finishSet, () => alive && model === mine, (made) => {
           walls = walls.filter((w) => !w.userData.gone);
           walls.push(...made);
-          roomEnvDirty = true;
+          doorLeaves = doorLeaves.filter((m) => m.parent).concat(made.filter((m) => m.userData.leaf));
+          markDoors();
+          roomEnvDirty = true; warmNeeded = true;
         }));
         furnish(model, () => alive && model === mine, (id) => objectCats[id], (id) => objectColors[id], (id) => objectPartColors[id]);
         scene.add(model);
@@ -1426,6 +1515,8 @@ export function makeViewer(el, handlers = {}) {
     setPlacements(list, selectedId) {
       last = { ...last, list, selectedId };
       roomEnvDirty = true;
+      const sig = `${list.length}:${templates.size}`; // 새 물건이나 새 모델이 왔을 때만 미리 그려 둔다
+      if (sig !== warmSig) { warmSig = sig; warmNeeded = true; }
       openWalls(list);
       if (dragging || (held?.kind === "placement" && !held.dropping)) return;
       if (!last.ghost) setCarve(null); // 놓았거나 그만뒀으면 미리 보던 칸은 지운다
@@ -1437,7 +1528,7 @@ export function makeViewer(el, handlers = {}) {
         if (!p.size_m) continue;
         const selected = p.placement_id === selectedId;
         const key = JSON.stringify([p.placement_id, p.sku, p.center_xz, p.yaw_rad, p.size_m, p.verdict, p.hex, p.part_colors, p.top_hex, selected, templates.has(modelKey(p)), p.base_m || 0, p.cab || 0,
-          p.slot ? [p.slot, templates.has(`decor:${p.slot.look}`)] : 0]);
+          p.slot ? [p.slot, templates.has(`decor:${p.slot.look}`)] : 0, builtWallHoles(p, list)]);
         const old = keep.get(key);
         if (old) { keep.delete(key); next.push(old); continue; }
         const g = productBox(p, { selected });
@@ -1627,12 +1718,13 @@ export function makeViewer(el, handlers = {}) {
     setDoorsOpen(id, open) {
       const c = rigs.get(id);
       if (!c) return false;
+      wakeAt = performance.now() + 1500; // 문이 움직이는 동안은 계속 그린다
       if (open) { c.openAll({ animate: true }); rigOpen.set(id, Object.fromEntries(Object.entries(rigSpecOf.get(c).hinges).map(([k, d]) => [k, d.max_deg]))); }
       else { c.closeAll({ animate: true }); rigOpen.delete(id); }
       return true;
     },
     /** 노크온: 안쪽 조명이 켜지고 10초 뒤 꺼진다 */
-    knockOn(id) { const c = rigs.get(id); if (c) c.setKnockOn(true); return !!c; },
+    knockOn(id) { const c = rigs.get(id); wakeAt = performance.now() + 500; if (c) c.setKnockOn(true); return !!c; },
     /** 화면에서 그 벽이 맨 앞에 보이는 점 (E2E가 3D 클릭으로 벽을 고를 때). 안 보이면 null */
     wallSpot(id) {
       const w = model?.getObjectByName(id);
@@ -1966,7 +2058,7 @@ export function makeViewer(el, handlers = {}) {
     setWalk(world) {
       if (world && !walk) {
         if (held) api.cancelHold();
-        walk = { world, keys: {}, saved: { pos: cam.position.clone(), target: ctl.target.clone(), fov: cam.fov } };
+        walk = { world, keys: {}, vel: [0, 0], lookPend: [0, 0], saved: { pos: cam.position.clone(), target: ctl.target.clone(), fov: cam.fov } };
         ctl.enabled = false;
         if (grid) grid.visible = false;
         solidWalls();
@@ -1986,8 +2078,11 @@ export function makeViewer(el, handlers = {}) {
         cam.position.set(s[0], EYE_H, s[1]);
         cam.quaternion.setFromEuler(new THREE.Euler(-0.08, bestYaw, 0, "YXZ"));
         walkHud.hidden = false;
+        markDoors();
+        warmNeeded = true;
       } else if (world && walk) {
         walk.world = world; // 제품을 옮기거나 가구를 치웠을 때
+        markDoors();
         if (isBlocked([cam.position.x, cam.position.z], world)) {
           const s = spawnPoint(world);
           cam.position.set(s[0], EYE_H, s[1]);
@@ -1995,6 +2090,9 @@ export function makeViewer(el, handlers = {}) {
       } else if (!world && walk) {
         const sv = walk.saved;
         walk = null;
+        markDoors();
+        for (const m of doorLeaves) { m.userData.leaf.ang = 0; m.quaternion.copy(m.userData.leaf.q); } // 걷기를 끝내면 문은 닫아 둔다
+        renderer.shadowMap.needsUpdate = true;
         look = null;
         if (plc.isLocked) plc.unlock();
         walkHud.hidden = cross.hidden = true;
@@ -2015,14 +2113,14 @@ export function makeViewer(el, handlers = {}) {
       if (plc.isLocked) plc.unlock();
       const pts = path?.length ? path : [[cam.position.x, cam.position.z]];
       walk.glide = { path: pts, len: pathLength(pts), s: 0, yaw, pitch, done };
-      walk.keys = {};
+      walk.keys = {}; walk.vel = [0, 0]; walk.lookPend = [0, 0];
       walkHud.hidden = true;
       return true;
     },
     /** 걸어 보기에서 그 자리에 바로 선다 (처음 들어갈 때) */
     walkPlace(pos, yaw, pitch = GLIDE_PITCH) {
       if (!walk) return false;
-      walk.glide = null;
+      walk.glide = null; walk.vel = [0, 0]; walk.lookPend = [0, 0];
       cam.position.set(pos[0], EYE_H, pos[1]);
       cam.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));
       return true;
@@ -2030,7 +2128,7 @@ export function makeViewer(el, handlers = {}) {
     walkStop() { stopGlide(); },
     /** 지금 선 자리 (E2E 확인용) */
     /** 그리기 상태 (점검용): 곱게 그린 한 장에 걸리는 시간(ms), 가볍게 그린 장 수 */
-    renderInfo() { return { fullMs: Math.round(fullMs), liteFrames }; },
+    renderInfo() { return { fullMs: Math.round(fullMs), liteFrames, warmCount, skipped }; },
     /** 느린 PC에서 움직일 때 쓰는 가벼운 그리기를 계속 켜 둔다 (점검용) */
     setLite(on) { forceLite = !!on; },
     walkInfo() {
@@ -2053,7 +2151,7 @@ export function makeViewer(el, handlers = {}) {
       gtao.output = mode === "debug" ? GTAOPass.OUTPUT.Denoise : GTAOPass.OUTPUT.Default;
       return gtao.enabled;
     },
-    dispose() { alive = false; clearWalkers(); ro.disconnect(); plc.dispose(); document.removeEventListener("keydown", onWalkKey, true); document.removeEventListener("keyup", onWalkKey, true); el.removeEventListener("pointerdown", onDown, { capture: true }); envTex.dispose(); roomEnv?.dispose(); roomCube?.renderTarget.dispose(); myGloss.forEach((m) => m.dispose()); pmrem.dispose(); gtao.dispose(); composer.dispose(); renderer.dispose(); el.innerHTML = ""; },
+    dispose() { alive = false; clearWalkers(); ro.disconnect(); plc.dispose(); document.removeEventListener("keydown", onWalkKey, true); document.removeEventListener("keyup", onWalkKey, true); removeEventListener("blur", dropWalkKeys); el.removeEventListener("pointerdown", onDown, { capture: true }); envTex.dispose(); roomEnv?.dispose(); roomCube?.renderTarget.dispose(); myGloss.forEach((m) => m.dispose()); pmrem.dispose(); gtao.dispose(); composer.dispose(); renderer.dispose(); el.innerHTML = ""; },
   };
   api.scene = scene; // 점검 스크립트가 부재·재질을 본다
   el.viewer = api;

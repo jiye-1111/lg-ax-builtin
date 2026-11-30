@@ -9,26 +9,103 @@ const MAX_STEP = RADIUS / 3;  // 한 번에 이보다 길게 움직이면 잘게
 /** 회전 상자: 가운데 c, 반폭 hw·반깊이 hd, 폭 축 u = (cos a, sin a). glb.py 회전 규칙과 같다. */
 const obb = (c, w, d, a) => ({ c, hw: w / 2, hd: d / 2, u: [Math.cos(a), Math.sin(a)] });
 
-/** room.json + 놓은 제품 + 치운 가구 id → 충돌용 세계 */
-export function buildWorld(room, placements = [], hidden = []) {
-  const gone = new Set(hidden || []);
-  const walls = (room.walls || []).map((w) => ({ a: w.start, b: w.end, t: w.thickness_m || 0.1 }));
-  const boxes = [];
+const PASS_TYPES = new Set(["door", "opening"]);           // 지나다닐 수 있는 개구부 (창은 아니다)
+const PASS_SKUS = new Set(["decor:door", "decor:glassdoor"]);  // 벽에 새로 단 문·유리문
+const ON_WALL_SKUS = new Set(["decor:door", "decor:glassdoor", "decor:window"]); // 벽 속에 들어가는 것: 상자로 막지 않는다
+const WALL_SKU = "decor:wall";
+const FLAT_M = 0.05;      // 이보다 납작한 것(러그)은 밟고 지나간다
+const JAMB_EASE = 0.08;   // 문틀에 어깨가 걸리지 않게 문 자리를 양쪽으로 조금 넓게 본다 (m)
+const CORNER_GAP_M = 0.2; // 스캔한 벽은 모서리가 조금 벌어져 있기도 하다: 그 틈은 막힌 것으로 본다
+const DOOR_SIDE_M = 0.6;  // 문 앞뒤로 이만큼 떨어진 곳이 둘 다 집 안이어야 지나는 문이다
+
+/** 집 안인지: 여덟 방향 모두 벽이 가로막고 있으면 안. 현관문 밖이나 창밖은 어느 한쪽이 트여 있다 */
+function enclosed(p, walls) {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.11, dx = Math.cos(a), dy = Math.sin(a);
+    let hit = false;
+    for (const w of walls) {
+      const ex = w.b[0] - w.a[0], ey = w.b[1] - w.a[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const qx = w.a[0] - p[0], qy = w.a[1] - p[1];
+      const t = (qx * ey - qy * ex) / den, u = (qx * dy - qy * dx) / den, slack = CORNER_GAP_M / Math.hypot(ex, ey);
+      if (t > 0 && u >= -slack && u <= 1 + slack) { hit = true; break; }
+    }
+    if (!hit) return false;
+  }
+  return true;
+}
+
+/** 벽에서 문 자리를 뺀 조각들. gaps = [[from, to]] (벽 start에서 잰 m) */
+function cutWall(w, gaps) {
+  const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  if (!gaps.length || L < 1e-6) return [w];
+  const at = (s) => [w.a[0] + ((w.b[0] - w.a[0]) * s) / L, w.a[1] + ((w.b[1] - w.a[1]) * s) / L];
+  const out = [];
+  let from = 0;
+  for (const [g0, g1] of [...gaps].sort((x, y) => x[0] - y[0])) {
+    if (g0 - from > 0.02) out.push({ a: at(from), b: at(Math.min(g0, L)), t: w.t });
+    from = Math.max(from, g1);
+  }
+  if (L - from > 0.02) out.push({ a: at(from), b: w.b, t: w.t });
+  return out;
+}
+
+/** room.json + 놓은 제품 + 치운 가구 id (+ 철거한 벽·없앤 문 id) → 충돌용 세계.
+ *  방 사이 문과 벽에 새로 단 문은 지나다닐 수 있게 벽에서 그 자리를 뺀다. 집 밖으로 나가는 문은 그대로 막는다. */
+export function buildWorld(room, placements = [], hidden = [], gone = {}) {
+  const off = new Set(hidden || []), noWall = new Set(gone.walls || []), noOpening = new Set(gone.openings || []);
+  const standing = (room.walls || []).filter((w) => !noWall.has(w.wall_id));
+  const full = standing.map((w) => ({ id: w.wall_id, a: w.start, b: w.end, t: w.thickness_m || 0.1 }));
+  const boxes = [], doors = [];
   for (const o of room.objects || []) {
-    if (gone.has(o.object_id)) continue;
+    if (off.has(o.object_id)) continue;
     boxes.push({ id: o.object_id, h: o.bbox_m.h, ...obb([o.position[0], o.position[2]], o.bbox_m.w, o.bbox_m.d, o.yaw_rad || 0) });
   }
   for (const p of placements || []) {
     if (!p.size_m || !p.center_xz) continue;
     // 제품 yaw는 벽 안쪽 법선 방향 → 상자 회전은 yaw - 90° (glb.py와 같음)
-    boxes.push({ id: p.placement_id, h: p.size_m[1], ...obb(p.center_xz, p.size_m[0], p.size_m[2], (p.yaw_rad || 0) - Math.PI / 2) });
+    const a = (p.yaw_rad || 0) - Math.PI / 2, [w, h, d] = p.size_m, c = p.center_xz;
+    if (p.sku === WALL_SKU) { // 세운 벽: 스캔 벽과 똑같이 다룬다 (문을 달 수 있다)
+      const ux = (Math.cos(a) * w) / 2, uy = (Math.sin(a) * w) / 2;
+      full.push({ id: p.placement_id, a: [c[0] - ux, c[1] - uy], b: [c[0] + ux, c[1] + uy], t: d });
+    } else if (ON_WALL_SKUS.has(p.sku)) {
+      if (PASS_SKUS.has(p.sku)) doors.push({ c, w, u: [Math.cos(a), Math.sin(a)] });
+    } else if (h >= FLAT_M && !((p.base_m || 0) > EYE_H + 0.3)) { // 머리 위에 단 것(후드·벽걸이 에어컨) 밑은 지나간다
+      boxes.push({ id: p.placement_id, h, ...obb(c, w, d, a) });
+    }
   }
-  const xs = walls.flatMap((w) => [w.a[0], w.b[0]]), ys = walls.flatMap((w) => [w.a[1], w.b[1]]);
+  // 문 자리: 벽마다 [from, to]
+  const gaps = new Map(full.map((w) => [w, []])), passable = [];
+  const open = (w, s0, s1) => {
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1e-9, m = (s0 + s1) / 2;
+    const ex = (w.b[0] - w.a[0]) / L, ey = (w.b[1] - w.a[1]) / L, mx = w.a[0] + ex * m, my = w.a[1] + ey * m, r = w.t / 2 + DOOR_SIDE_M;
+    if (!enclosed([mx - ey * r, my + ex * r], full) || !enclosed([mx + ey * r, my - ex * r], full)) return; // 집 밖으로 나가는 문
+    gaps.get(w).push([s0 - JAMB_EASE, s1 + JAMB_EASE]);
+    passable.push([mx, my]);
+  };
+  for (const o of room.openings || []) {
+    if (!PASS_TYPES.has(o.type) || noOpening.has(o.opening_id) || (o.sill_m || 0) > 0.3) continue;
+    const w = full.find((x) => x.id === o.wall_id);
+    if (w) open(w, o.offset_m, o.offset_m + o.width_m);
+  }
+  for (const d of doors) {
+    for (const w of full) { // 문이 놓인 벽: 문 가운데가 벽 위에 있고 방향이 나란한 벽
+      const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      if (L < 0.1) continue;
+      const ex = (w.b[0] - w.a[0]) / L, ey = (w.b[1] - w.a[1]) / L;
+      if (Math.abs(ex * d.u[0] + ey * d.u[1]) < 0.95) continue;
+      const s = (d.c[0] - w.a[0]) * ex + (d.c[1] - w.a[1]) * ey;
+      if (s < 0 || s > L || segDist(d.c, w.a, w.b) > w.t / 2 + 0.15) continue;
+      open(w, s - d.w / 2, s + d.w / 2);
+    }
+  }
+  const walls = full.flatMap((w) => cutWall(w, gaps.get(w)));
+  const xs = full.flatMap((w) => [w.a[0], w.b[0]]), ys = full.flatMap((w) => [w.a[1], w.b[1]]);
   const bounds = xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [-5, -5, 5, 5];
-  return { walls, boxes, bounds, poly: outline(room.walls || []) };
+  return { walls, boxes, bounds, poly: outline(standing), doors: passable }; // doors = 지나다닐 수 있는 문 가운데
 }
 
-/** 벽을 이어 방 외곽 다각형을 만든다 (끝점이 이어지는 순서). 못 이으면 null */
+/** 벽이 한 줄로 이어져 한 바퀴 도는 집(방 하나)의 외곽 다각형. 방 사이 벽이 있거나 못 이으면 null (그때는 벽이 막는다) */
 function outline(walls) {
   if (walls.length < 3) return null;
   const left = walls.map((w) => [w.start, w.end]);
@@ -37,11 +114,12 @@ function outline(walls) {
   const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05;
   while (left.length) {
     const last = pts[pts.length - 1];
-    const i = left.findIndex(([s, e]) => same(s, last) || same(e, last));
-    if (i < 0) return null;
-    const [s, e] = left.splice(i, 1)[0];
+    const next = left.filter(([s, e]) => same(s, last) || same(e, last));
+    if (next.length !== 1) return null; // 갈림길(방 사이 벽)이나 끊긴 곳
+    const [s, e] = left.splice(left.indexOf(next[0]), 1)[0];
     pts.push(same(s, last) ? e : s);
   }
+  if (!same(pts[0], pts[pts.length - 1])) return null;
   return pts.slice(0, -1);
 }
 
@@ -91,17 +169,57 @@ export function moveVector(yaw, keys, speed, dt) {
   return [x + 0, z + 0]; // -0 → 0
 }
 
-/** p에서 d만큼 걷는다. 막히면 x·z를 따로 시도해 벽을 따라 미끄러진다. 길면 잘게 나눈다. */
+/** 벽·가구에 파고든 만큼 밖으로 밀어낸 자리. 빠져나올 수 없으면 null */
+function pushOut(p, world) {
+  let [x, y] = p;
+  for (let k = 0; k < 4; k++) {
+    let moved = false;
+    for (const w of world.walls) {
+      const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], L = dx * dx + dy * dy || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / L));
+      const nx = x - (w.a[0] + t * dx), ny = y - (w.a[1] + t * dy), dist = Math.hypot(nx, ny), need = w.t / 2 + RADIUS;
+      if (dist >= need) continue;
+      if (dist < 1e-6) return null;
+      x += (nx / dist) * (need - dist + 1e-4); y += (ny / dist) * (need - dist + 1e-4); moved = true;
+    }
+    for (const b of world.boxes) {
+      const rx = x - b.c[0], ry = y - b.c[1];
+      const lu = rx * b.u[0] + ry * b.u[1], lv = -rx * b.u[1] + ry * b.u[0];
+      const ex = Math.max(0, Math.abs(lu) - b.hw), ey = Math.max(0, Math.abs(lv) - b.hd), dist = Math.hypot(ex, ey);
+      if (dist >= RADIUS) continue;
+      if (dist < 1e-6) return null; // 상자 안
+      const k2 = (RADIUS - dist + 1e-4) / dist, pu = Math.sign(lu) * ex * k2, pv = Math.sign(lv) * ey * k2;
+      x += pu * b.u[0] - pv * b.u[1]; y += pu * b.u[1] + pv * b.u[0]; moved = true;
+    }
+    if (!moved) break;
+  }
+  return isBlocked([x, y], world) ? null : [x, y];
+}
+
+/** p에서 d만큼 걷는다. 벽·가구에 닿으면 멈춰 서지 않고 그 면을 따라 미끄러진다 (비스듬한 벽, 문틀 모서리도). 길면 잘게 나눈다. */
 export function step(p, d, world) {
   const n = Math.max(1, Math.ceil(Math.hypot(d[0], d[1]) / MAX_STEP));
   let [x, z] = p;
   const sx = d[0] / n, sz = d[1] / n;
   for (let i = 0; i < n; i++) {
-    if (!isBlocked([x + sx, z + sz], world)) { x += sx; z += sz; continue; }
+    const to = [x + sx, z + sz];
+    const q = isBlocked(to, world) ? pushOut(to, world) : to;
+    if (q && Math.hypot(q[0] - x, q[1] - z) <= MAX_STEP * 1.5) { [x, z] = q; continue; }
     if (sx && !isBlocked([x + sx, z], world)) x += sx;
     else if (sz && !isBlocked([x, z + sz], world)) z += sz;
     else break; // 막다른 곳
   }
+  return [x, z];
+}
+
+const ACCEL_TAU = 0.11, BRAKE_TAU = 0.07, STILL = 0.02; // 빨라지고 서는 데 걸리는 시간(초), 이보다 느리면 선 것으로
+
+/** 걷는 빠르기 [vx, vz]를 원하는 빠르기 쪽으로 부드럽게. 화면이 느려도(dt가 커도) 같은 시간에 같은 만큼 변한다 */
+export function easeVel(v, want, dt) {
+  const stopping = !want[0] && !want[1];
+  const k = 1 - Math.exp(-dt / (stopping ? BRAKE_TAU : ACCEL_TAU));
+  const x = v[0] + (want[0] - v[0]) * k, z = v[1] + (want[1] - v[1]) * k;
+  if (stopping && Math.hypot(x, z) < STILL) return [0, 0];
   return [x, z];
 }
 
