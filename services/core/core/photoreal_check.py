@@ -32,6 +32,7 @@ Find only clear differences in OBJECTS between them:
 Ignore everything else: colours, materials, textures, lighting, sun patches, shadows, reflections, small details,
 handles, logos, wall or floor finish, sharpness, and the plain background outside the room.
 Image 1 may show coloured overlays or lines on the floor; ignore them.
+Every object in the given list is in image 1, even when it is small or hard to see: never report a listed object as added.
 For each problem say what it is in a few English words and where it is in image 2 (like "lower left").
 If the two pictures hold the same objects in the same places, answer with no problems."""
 

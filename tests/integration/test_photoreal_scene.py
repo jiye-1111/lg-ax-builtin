@@ -145,7 +145,8 @@ def test_still_wrong_after_the_second_try_goes_to_blender(c, svc, pid, scene, mo
     monkeypatch.setattr(runner, "blender_bin", lambda: "blender")
     monkeypatch.setattr(runner.subprocess, "run", run)
     monkeypatch.setenv("USE_BLENDER", "1")
-    bad = [{"kind": "changed", "what": "the bed became a sofa", "where": "right"}]
+    bad = [{"kind": "changed", "what": "the bed became a sofa", "where": "right"},
+           {"kind": "added", "what": "a sofa", "where": "left"}, {"kind": "missing", "what": "the router", "where": "middle"}]
     svc.photo_checker = Checker(bad, bad)
     r = c.post(f"/api/projects/{pid}/photoreal", json=shot(objects=scene))
     assert r.status_code == 200 and r.json()["model"] == "blender"
@@ -190,3 +191,26 @@ def test_wide_screen_comes_back_in_the_same_shape(c, svc, pid, scene):
 def test_odd_frames_are_rejected(c, svc, pid):
     for bad in ([0, 0, 0.1, 0.1], [0.5, 0.5, 0.2, 0.9], [0, 0, 2, 1], [0, 0, 1]):
         assert c.post(f"/api/projects/{pid}/photoreal", json=shot(frame=bad)).status_code in (400, 422), bad
+
+
+def test_small_leftovers_keep_the_ai_photo_not_blender(c, svc, pid, scene, monkeypatch):
+    import json
+    import subprocess
+
+    from worker import runner
+
+    ran = []
+
+    def run(cmd, **kw):
+        ran.append(cmd)
+        job = json.loads(open(cmd[cmd.index("--job") + 1], encoding="utf-8").read())  # noqa: SIM115
+        Image.new("RGB", (48, 32), (90, 120, 150)).save(job["out_png"], "PNG")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(runner, "blender_bin", lambda: "blender")
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    monkeypatch.setenv("USE_BLENDER", "1")
+    one = [{"kind": "added", "what": "a microwave on the desk", "where": "upper middle"}]
+    svc.photo_checker = Checker(one, one)
+    r = c.post(f"/api/projects/{pid}/photoreal", json=shot(objects=scene))
+    assert r.status_code == 200 and r.json()["model"] != "blender" and not ran

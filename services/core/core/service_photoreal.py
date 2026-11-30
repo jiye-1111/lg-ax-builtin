@@ -28,7 +28,8 @@ BLENDER_LIMIT_N = 12        # 서버 Blender로 그리는 것도 집마다 10분
 SPOT_RE = re.compile(r"^[A-Za-z0-9_:-]{1,60}$")
 SKU_RE = re.compile(r"^[A-Za-z0-9_.-]{2,40}$")
 MAX_THINGS = 40  # 목록에 적는 물건 수 (화면에서 크게 보이는 것부터)
-MAX_TRIES = 2    # 3D와 다르면 한 번 더 그린다. 그래도 다르면 Blender (없으면 덜 틀린 쪽)
+MAX_TRIES = 2    # 3D와 다르면 한 번 더 그린다. 그래도 다르면 덜 틀린 쪽
+BLENDER_IF = 3   # 덜 틀린 쪽도 이만큼 넘게 틀렸을 때만 Blender로 (Blender 그림은 상자처럼 보여 작은 차이엔 AI가 낫다)
 MAX_REFS = 6     # 이미지 AI에 같이 보내는 제품 사진 수 (화면에서 크게 보이는 제품부터)
 REF_SIDE = 640   # 제품 사진은 이 크기로 줄여 보낸다 (그림 하나당 토큰·시간)
 PHOTO_REFS = None  # SKU → LGE.COM 대표 사진 주소 (data/catalog/photo_refs.json)
@@ -217,7 +218,7 @@ class PhotorealMixin:
         try:
             out, wrong = self._ai_photo(pid, p, view, m, spot, t, camera, products, sun, objects, crop)
             model = photoreal.MODEL
-            if wrong:  # 두 번 그려도 3D와 다르다: 서버 Blender가 치수 그대로 그린 것을 낸다 (못 그리면 덜 틀린 AI 그림)
+            if len(wrong) >= BLENDER_IF:  # 두 번 그려도 많이 다르다: 서버 Blender가 치수 그대로 그린 것 (못 그리면 덜 틀린 AI 그림)
                 bl = self._blender_photo(pid, camera, t, sun[0] if sun else None) if camera else None
                 if bl is not None:
                     out, model = bl, "blender"
