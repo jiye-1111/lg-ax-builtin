@@ -767,6 +767,8 @@ class RunModule(BaseModel):
     base_mm: Optional[Mm] = None
     mode: Optional[Literal["new", "existing"]] = None
     measured_mm: Optional[MmBox] = None
+    drawing_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 도면에서 읽은 값 (실측과 따로 둠)")
+    scanned_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 스캔에서 잰 값 (실측과 따로 둠)")
     dims_by: Optional[Literal["user"]] = None
     app: Optional[RunApp] = None
 

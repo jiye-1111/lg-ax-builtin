@@ -1231,6 +1231,46 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .cab-basis a { color: var(--ink); }
 .cab-verdict > :last-child:not(.cab-basis) { margin-bottom: 12px; }
 
+/* 가전 기준 맞춤장 검토 카드 (baycard.js) */
+.cab-verdict.v-unknown { --vc: var(--unk); --vb: var(--unk-bg); }
+.bay-card .bc-scope { margin: 10px 12px 0; padding: 6px 10px; border-radius: 8px; background: var(--drafting); font-size: 12px; color: var(--graphite); }
+.bc-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 12px 0; }
+.bc-figs figure { margin: 0; padding: 6px; border-radius: 10px; background: var(--drafting); }
+.bc-figs figcaption { font-size: 11px; color: var(--graphite); text-align: center; margin-top: 2px; }
+.bc-svg { display: block; width: 100%; height: 132px; }
+.bc-svg .bc-pan { fill: #e8e1d5; stroke: #b9b0a2; stroke-width: 3; }
+.bc-svg .bc-pan.fill { fill: #d9cfbf; }
+.bc-svg .bc-cab { fill: #f4efe7; stroke: #b9b0a2; stroke-width: 4; }
+.bc-svg .bc-cav { fill: #fff; stroke: #b9b0a2; stroke-width: 3; stroke-dasharray: 14 10; }
+.bc-svg .bc-app { fill: #3b3d40; fill-opacity: .82; }
+.bc-svg .bc-body { fill: #8b8f94; fill-opacity: .28; stroke: #3b3d40; stroke-width: 4; }
+.bc-svg .bc-door { stroke: #3b3d40; stroke-width: 14; }
+.bc-site { margin: 8px 12px 0; font-size: 12.5px; }
+.bc-site summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.bc-site ul { margin: 6px 0 0; padding-left: 16px; color: var(--graphite); }
+.bc-site li { margin: 3px 0; }
+.bc-site li b { color: var(--ink); font-weight: 600; }
+.bc-svg .bc-split { stroke: #8b8f94; stroke-width: 6; }
+.bc-svg .bc-floor, .bc-svg .bc-wall { stroke: var(--ink); stroke-width: 8; }
+.bc-svg .bc-line { stroke: var(--lg); stroke-width: 4; stroke-dasharray: 18 12; }
+.bc-sum { margin: 8px 12px 0; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bc-moved { margin: 6px 12px 0; font-size: 12.5px; color: #8a5a00; }
+.bc-todo { list-style: none; margin: 8px 12px 0; padding: 0; }
+.bc-todo li { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.bc-todo li p { margin: 2px 0 0; color: var(--graphite); font-size: 12.5px; }
+.bc-todo li .bc-act { color: var(--ink); }
+.bc-tag { flex: 0 0 auto; align-self: flex-start; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 700; color: #fff; background: var(--unk); }
+.bc-todo li.v-conditional .bc-tag { background: #8a5a00; }
+.bc-todo li.v-no_fit .bc-tag { background: var(--nofit); }
+.bc-align { margin: 8px 12px 0; }
+.bc-all .bc-gh { display: flex; justify-content: space-between; margin: 10px 0 0; font-size: 12.5px; }
+.bc-all .bc-gh span { font-weight: 600; color: var(--graphite); }
+.bc-all .bc-gh.v-no_fit span { color: var(--nofit); }
+.bc-all .bc-gh.v-conditional span { color: #8a5a00; }
+.bc-all .cab-tbl { width: 100%; margin: 4px 0 0; }
+.bc-note { color: var(--graphite); }
+.bc-src { list-style: none; padding: 0 !important; }
+
 .cab-door { padding: 10px 12px; border-radius: 12px; background: var(--drafting); font-size: 13px; }
 .cab-door h3 { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: 13.5px; }
 .cab-door h3 span { font-size: 12px; font-weight: 600; color: var(--fit); }

@@ -5,7 +5,7 @@ import { $app, cleanup, LABEL, shownVerdict, PURPOSE, USE, CATEGORY, CATEGORY_GR
 import { makeViewer, setProductSurfaces } from "./viewer.js";
 import { setCabinetKinds } from "./cabinet3d.js";
 import { CAB_PREFIX, cabKindOf, cabPanelHtml, doorReport, islandPassage, kitchenLibHtml, wireCabPanel } from "./kitchen.js";
-import { nearestWall, openRunEditor } from "./wallrun.js";
+import { nearWalls, openRunEditor } from "./wallrun.js";
 import { gapNotes } from "./gapnote.js";
 import { energyBadge } from "./energy.js";
 import { materialLabel } from "./surface.js";
@@ -813,15 +813,14 @@ export async function customer(pid) {
       return;
     }
     if (mine) {
-      const nw = nearestWall(room, mine.center_xz);
-      if (nw) {
-        const w = (p.product_dims_mm?.w || mine.size_m[0] * 1000) + 36;
-        const s0 = Math.max(0, Math.round(nw.ax.sOf(mine.center_xz) - w / 2));
-        openRun({ wall_id: nw.w.wall_id, room: "kitchen", start_mm: { base: s0, wall: 0 },
-          rows: { base: [{ uid: "fridge0", preset, gap_mm: 0, app: { id: mine.placement_id } }], wall: [] },
-          note: `이미 놓은 ${p.name}${eul(p.name)} 그 자리에서 감싸요. 새로 놓지 않아요` });
-        return;
-      }
+      // 놓인 가전 그대로 연결하고(새로 만들지 않음), 장 가운데를 그 가전 자리에 맞춘다(anchor_app). 가까운 벽이 둘 비슷하면 고르게 한다
+      const rows = { base: [{ uid: "fridge0", preset, gap_mm: 0, app: { id: mine.placement_id } }], wall: [] };
+      const near = nearWalls(room, mine.center_xz);
+      const sure = near.length === 1 || (near.length > 1 && near[1].d - near[0].d > 0.25);
+      openRun({ ...(sure ? { wall_id: near[0].w.wall_id } : {}), room: "kitchen", rows, anchor_app: mine.placement_id,
+        note: sure ? `이미 놓은 ${p.name}${eul(p.name)} 그 자리에서 감싸요. 새로 놓지 않아요`
+          : `${p.name} ${near.length ? "옆에 벽이 둘이라" : "가까이에 벽이 없어"} 어느 벽에 붙일지 골라 주세요. 가전은 새로 놓지 않아요` });
+      return;
     }
     openRun({ room: kind === "tvwall" ? "living" : "kitchen", rows: { base: [{ uid: "fridge0", preset, gap_mm: 0, app: { sku: p.sku } }], wall: [] },
       note: `벽을 고르면 ${p.name}${gwa(p.name)} 맞춤장을 같이 미리 보여 줘요` });

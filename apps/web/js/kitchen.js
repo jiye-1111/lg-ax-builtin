@@ -1,6 +1,7 @@
 // 빌트인 주방 화면: 라이브러리 타일, 오른쪽 맞춤장 패널(공식 기준 판정 · 3D 문 열림 근사 · 치수·부재 · 마감).
 // 판정 숫자는 서버(cab_check)가 낸 값만 보여 준다. 문 열림 근사는 cabinet.js doorCheck가 계산한다.
 import { boxObstacle, cabObstacles, doorCheck, doorsOf, leafCorners, KIND_LABEL, OPEN_DEG, STEP_DEG } from "./cabinet.js";
+import { bayCardHtml } from "./baycard.js";
 import { esc } from "./core.js";
 
 export const CAB_PREFIX = "decor:cab_";
@@ -148,7 +149,8 @@ const STONE_KINDS = new Set(["sink", "drawer", "dishwasher", "counter", "base", 
 const swatch = (f, on, part) => `<button class="cab-sw k-${esc(f.kind)}${on ? " on" : ""}" data-fpart="${part}" data-fin="${esc(f.id)}" role="radio" aria-checked="${on}"
   title="${esc(f.label)}" aria-label="${esc(f.label)}" style="--sw:${esc(f.hex || "transparent")}"><i></i></button>`;
 
-function verdictHtml(chk) {
+function verdictHtml(chk, kind) {
+  if (chk.review) return bayCardHtml(chk.review, kind); // 가전 기준 맞춤장: 항목별 검토 카드
   const v = chk.verdict;
   const rows = chk.axes.map((a) => `<tr class="v-${a.verdict}"><th scope="row">${esc(a.label)}</th><td>${esc(a.need_text)}</td>
       <td>${mm(a.have_mm)}<small>${esc(SRC_KO[a.source] || "")}</small></td>
@@ -209,7 +211,7 @@ export function cabPanelHtml({ x, app, product, kind, finishes, candidates = [],
     ${host ? `<div class="seg2 cab-mode" role="group" aria-label="만드는 방법"><button data-mode="new" aria-pressed="${!existing}" class="${existing ? "" : "on"}">새 장 설계</button><button data-mode="existing" aria-pressed="${existing}" class="${existing ? "on" : ""}">기존 장에 넣기</button></div>
       <p class="hint-sm cab-modehint">${existing ? "줄자로 잰 장 안쪽 치수를 그대로 써요. 가전을 바꿔도 장 크기는 그대로예요" : "공식 기준이 있는 가전은 안쪽 권장 치수로 장을 맞춰요. 숫자는 설계값이에요"}</p>
       ${appRow}${picker}` : ""}
-    ${x.cab_check ? verdictHtml(x.cab_check) : ""}
+    ${x.cab_check ? verdictHtml(x.cab_check, c.kind) : ""}
     ${doorHtml(report)}
     <details class="cab-sec"${existing ? " open" : ""}><summary>장 치수·부재</summary>
       <div class="cab-grid">${numIn("ow", c.outer_mm.w, "외경 폭")}${numIn("oh", c.outer_mm.h, "외경 높이")}${numIn("od", c.outer_mm.d, "외경 깊이")}</div>

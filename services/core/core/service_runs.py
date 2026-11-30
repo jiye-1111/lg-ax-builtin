@@ -87,7 +87,7 @@ class RunMixin:
             cur = {"kind": spec["kind"]}
         else:
             raise self._invalid("모듈에 preset이나 kind가 있어야 해요")
-        for k in ("outer_mm", "parts", "finish", "measured_mm"):
+        for k in ("outer_mm", "parts", "finish", "measured_mm", "drawing_mm", "scanned_mm"):
             if spec.get(k):
                 cur[k] = {**(cur.get(k) or {}), **spec[k]}
         for k in ("mode", "glass", "base_mm"):
@@ -96,7 +96,8 @@ class RunMixin:
         if cur.get("mode") == "existing" and "measured_mm" not in cur:
             cur["measured_mm"] = {a: None for a in "whd"}
         if cur.get("mode", "new") == "new":
-            cur.pop("measured_mm", None)
+            for k in ("measured_mm", "drawing_mm", "scanned_mm"):
+                cur.pop(k, None)
         cfg = self._cab_cfg(cur)
         app = spec.get("app") or {}
         sku = app.get("sku") or app_sku

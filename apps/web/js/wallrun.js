@@ -1,6 +1,7 @@
 // 벽면 맞춤가구 편집기: 벽을 고르고 정면도에서 장을 늘어놓는다 (docs/specs/wall-run.md).
 // 고칠 때마다 서버 미리보기(/runs/preview)를 받아 3D에 그대로 보여 준다. 저장은 '배치 확정'만, '취소'는 원래 장면으로 돌아간다.
 // 자리·사용 폭·문제·판정은 서버가 계산한다. 여기서는 그리고, 고친 값을 모아 보낸다.
+import { bayCardHtml } from "./baycard.js";
 import { esc } from "./core.js";
 
 const TIERS = ["base", "wall"];
@@ -42,6 +43,18 @@ export function nearestWall(room, xz) {
     if (!best || d < best.d) best = { w, d, ax };
   }
   return best;
+}
+
+/** 그 자리 가까이(0.8 m 안) 있는 벽들, 가까운 순서 */
+export function nearWalls(room, xz, within = 0.8) {
+  const c = roomCenter(room), out = [];
+  for (const w of room.walls) {
+    const ax = wallAxes(w, c), s = ax.sOf(xz) / 1000;
+    if (s < -0.2 || s > ax.L + 0.2) continue;
+    const d = ax.dist(xz);
+    if (d <= within) out.push({ w, d, ax });
+  }
+  return out.sort((a, b) => a.d - b.d);
 }
 
 /** 프리셋 → 정면도 모듈(보낼 값). over: 고친 값 */
@@ -114,6 +127,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     rows: start.rows || { base: [], wall: [] },
     sel: null, before: false, rep: null, cabs: {}, busy: false, seq: 0, picking: false, palRoom: start.room === "living" ? "living" : "kitchen",
     note: start.note || "",
+    anchor: start.anchor_app || null, // 이미 놓은 가전 자리에 가전 장을 맞춘다 (시작 위치를 직접 고치면 풀린다)
   };
   if (start.run) for (const t of TIERS) st.rows[t] = start.run.rows[t].map((r) => ({ uid: uid(), id: r.id, gap_mm: r.gap_mm }));
   const step = () => (!st.wall_id ? "wall" : !st.run_id && !TIERS.some((t) => st.rows[t].length) && !st.chose ? "start" : "edit");
@@ -122,6 +136,7 @@ export function openRunEditor(mount, ctx, start = {}) {
   const modOf = (mid) => all().find((q) => q.m.id === mid || q.m._pid === mid);
   const spec = () => ({
     ...(st.run_id ? { run_id: st.run_id } : {}), wall_id: st.wall_id, ...(st.room ? { room: st.room } : {}), start_mm: st.start_mm,
+    ...(st.anchor ? { anchor_app: st.anchor } : {}),
     rows: Object.fromEntries(TIERS.map((t) => [t, st.rows[t].map(({ uid: _u, _pid, ...m }) => m)])),
   });
 
@@ -135,6 +150,7 @@ export function openRunEditor(mount, ctx, start = {}) {
       const r = await ctx.api(`/api/projects/${ctx.pid}/runs/preview`, { method: "POST", body: JSON.stringify(spec()) });
       if (seq !== st.seq) return;
       st.rep = r;
+      if (st.anchor) st.start_mm = { ...st.start_mm, base: r.run.start_mm.base }; // 서버가 가전 자리로 잡은 시작 위치
       // 미리보기 id를 모듈에 붙인다 (줄·순서가 같다)
       const ids = r.modules;
       for (const t of TIERS) st.rows[t].forEach((m, i) => { const q = ids.find((x) => x.tier === t && x.idx === i); if (q) m._pid = q.id; });
@@ -233,7 +249,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     const hinge = "hinge" in c.parts && (c.parts.style || "door") === "door" && (c.parts.doors || 1) === 1 ? `<label class="re-sel"><span>여는 쪽</span><select id="reHinge"><option value="r" ${c.parts.hinge === "r" ? "selected" : ""}>오른쪽 경첩</option><option value="l" ${c.parts.hinge === "l" ? "selected" : ""}>왼쪽 경첩</option></select></label>` : "";
     const glass = c.glass ? `<label class="re-sel"><span>유리</span><select id="reGlass">${(ctx.finishes.glass || []).map((g) => `<option value="${esc(g.id)}" ${c.glass === g.id ? "selected" : ""}>${esc(g.label)}</option>`).join("")}</select></label>` : "";
     const hung = q.t === "wall" || "base_mm" in c;
-    const app = k.host?.length ? appPicker(m, c, k) : "";
+    const app = k.host?.length ? appPicker(m, c, k) + bayHtml(m, c) : "";
     const num = (id, v, lab) => `<label class="cab-num"><span>${lab}</span><input type="number" inputmode="numeric" min="0" step="10" id="${id}" value="${v ?? ""}"><i>mm</i></label>`;
     return `<div class="re-props">
       <div class="re-ph"><div><span class="cab-kicker">${esc(TIER_KO[q.t])} ${q.i + 1}번째</span><h3>${esc(label)}</h3>
@@ -254,6 +270,20 @@ export function openRunEditor(mount, ctx, start = {}) {
       <div class="re-fin"><span>몸통</span>${sw("body")}</div>
       <button class="ghost small" id="reFinAll">이 색을 세트 전체에</button>
     </div>`;
+  };
+  // 가전 기준 맞춤장: 새 장 설계 / 기존 장에 맞추기 + 검토 카드 (규칙이 있는 모델만)
+  const bayHtml = (m, c) => {
+    const mod = st.rep?.modules.find((q) => q.id === m._pid);
+    if (!mod?.app) return "";
+    const ex = c.mode === "existing", ms = c.measured_mm || {};
+    const inp = (a, lab) => `<label class="cab-num"><span>${lab}</span><input type="number" inputmode="numeric" min="0" step="1" data-bm="${a}" value="${ms[a] ?? ""}" placeholder="?"><i>mm</i></label>`;
+    const role = { proposal: "공식 조건으로 잡은 제안 치수예요 (배치 검토용)", start: "공식 설치 기준을 확인하지 않은 모델이라 시작값일 뿐이에요. 제작 치수로 쓰지 마세요",
+      measured: "줄자로 잰 기존 장 값을 그대로 써요. 가전을 바꿔도 바꾸지 않아요", user: "직접 넣은 치수예요" }[mod.dims_role] || "";
+    return `<div class="re-bay">
+      <div class="seg2 cab-mode" role="group" aria-label="장 만드는 방법"><button data-bmode="new" class="${ex ? "" : "on"}" aria-pressed="${!ex}">새 장 설계</button><button data-bmode="existing" class="${ex ? "on" : ""}" aria-pressed="${ex}">기존 장에 맞추기</button></div>
+      ${role ? `<p class="hint-sm">${esc(role)}</p>` : ""}
+      ${ex ? `<p class="cab-sub">기존 장 안쪽 실측 <span class="muted">비워 두면 판정 불가 (0으로 채우지 않아요)</span></p><div class="re-grid">${inp("w", "안쪽 폭")}${inp("h", "안쪽 높이")}${inp("d", "안쪽 깊이")}</div>` : ""}
+      ${mod.bay ? bayCardHtml(mod.bay, c.kind, { align: true }) : ""}</div>`;
   };
   const appPicker = (m, c, k) => {
     const placed = ctx.placed().filter((x) => !x.cab && !String(x.sku).startsWith("decor:") && k.host.includes(ctx.category(x.sku)));
@@ -330,7 +360,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     mount.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => add(b.dataset.add)));
     $("#reReplaceOff")?.addEventListener("click", () => { st.replace = false; render(); });
     const num = (el) => (el.value === "" ? null : Number(el.value));
-    $("#reS0")?.addEventListener("change", (e) => change(() => { st.start_mm.base = num(e.target) || 0; }));
+    $("#reS0")?.addEventListener("change", (e) => change(() => { st.start_mm.base = num(e.target) || 0; st.anchor = null; }));
     $("#reS1")?.addEventListener("change", (e) => change(() => { st.start_mm.wall = num(e.target) || 0; }));
     $("#reAlign")?.addEventListener("click", alignNow);
     $("#reDrop")?.addEventListener("click", dropRun);
@@ -397,6 +427,23 @@ export function openRunEditor(mount, ctx, start = {}) {
     $("#reStyle")?.addEventListener("change", (e) => patch(q.m.uid, (m) => { m.parts = { ...(m.parts || {}), style: e.target.value }; }));
     $("#reHinge")?.addEventListener("change", (e) => patch(q.m.uid, (m) => { m.parts = { ...(m.parts || {}), hinge: e.target.value }; }));
     $("#reGlass")?.addEventListener("change", (e) => patch(q.m.uid, (m) => { m.glass = e.target.value; }));
+    mount.querySelectorAll("[data-bmode]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.bmode === (c.mode || "new")) return;
+      patch(q.m.uid, (m) => {
+        m.mode = b.dataset.bmode;
+        if (m.mode === "existing") { // 지금 장 겉 크기는 그대로 두고, 안쪽은 새로 잰 값으로
+          m.measured_mm = { w: null, h: null, d: null, ...(m.measured_mm || {}) };
+          m.outer_mm = { ...c.outer_mm }; m.dims_by = "user";
+        }
+        else delete m.measured_mm;
+      });
+    }));
+    mount.querySelectorAll("[data-bm]").forEach((el) => el.addEventListener("change", () => {
+      const v = num(el);
+      if (v != null && !(v >= 0)) { el.value = ""; return; }
+      patch(q.m.uid, (m) => { m.measured_mm = { ...(m.measured_mm || {}), [el.dataset.bm]: v }; });
+    }));
+    $("#bayAlign")?.addEventListener("click", alignFront);
     mount.querySelectorAll("[data-sw]").forEach((b) => b.addEventListener("click", () => patch(q.m.uid, (m) => { m.finish = { ...(m.finish || {}), [b.dataset.sw]: b.dataset.fin }; })));
     $("#reFinAll")?.addEventListener("click", () => change(() => {
       const fin = { front: c.finish.front, body: c.finish.body };
@@ -439,6 +486,23 @@ export function openRunEditor(mount, ctx, start = {}) {
         }
       }
       ctx.toast(r.notes?.length ? r.notes.join(" · ") : "상판 높이가 이미 맞아요");
+      refresh();
+    } catch (e) { ctx.toast(e.message, true); }
+  };
+  // '앞면 맞추기': 서버가 옆 장 깊이를 가전 장에 맞춘 값을 미리 받아 모듈 값으로 옮긴다 (확정 전까지 저장 안 함)
+  const alignFront = async () => {
+    try {
+      const r = await ctx.api(`/api/projects/${ctx.pid}/runs/preview`, { method: "POST", body: JSON.stringify({ ...spec(), align_front: true }) });
+      for (const m of r.modules) {
+        const q = all().find((x) => x.t === m.tier && x.i === m.idx);
+        const cab = r.scene_state.placements.find((x) => x.placement_id === m.id)?.cab;
+        const old = q && st.cabs[q.m._pid];
+        if (!cab || !old || old.outer_mm.d === cab.outer_mm.d) continue;
+        q.m.outer_mm = { ...(q.m.outer_mm || {}), d: cab.outer_mm.d };
+        q.m.dims_by = "user";
+      }
+      const msg = (r.notes || []).filter((n) => /깊이/.test(n));
+      ctx.toast(msg.length ? msg.join(" · ") : "앞면을 맞출 옆 장이 없어요");
       refresh();
     } catch (e) { ctx.toast(e.message, true); }
   };
