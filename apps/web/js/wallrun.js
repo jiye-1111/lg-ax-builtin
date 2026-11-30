@@ -313,7 +313,7 @@ export function openRunEditor(mount, ctx, start = {}) {
         ${label ? `<option value="none">가전 빼기</option>` : ""}</select></div>`;
   };
   // 벽은 3D에서 누른다 (커서를 올린 벽이 옅게 물든다). 목록은 두지 않는다
-  const wallStep = () => `<div class="re-step"><h3>어느 벽에 만들까요?</h3><p>3D에서 벽을 눌러 주세요. 커서를 올린 벽이 붉게 보여요.</p></div>`;
+  const wallStep = () => `<div class="re-step"><h3>어느 벽에 만들까요?</h3><p>장을 놓을 벽을 누르면 바로 장이 생겨요. 커서를 올린 벽이 붉게 보여요.</p></div>`;
   const startStep = () => `<div class="re-step"><h3>어떻게 시작할까요?</h3><p>세트를 고른 뒤에도 장마다 바꿀 수 있어요. 다른 벽을 누르면 벽이 바뀌어요.</p>
     <div class="re-starts">${P.starters.map((s) => `<button class="re-start" data-starter="${esc(s.id)}"><b>${esc(s.label)}</b><small>${s.id === "empty" ? "아래 목록에서 장을 하나씩 골라요" : esc([...s.rows.base, ...s.rows.wall].map((x) => byId[typeof x === "string" ? x : x.preset]?.label).filter(Boolean).slice(0, 4).join(" · "))}</small></button>`).join("")}</div></div>`;
 
@@ -337,6 +337,7 @@ export function openRunEditor(mount, ctx, start = {}) {
           ${rep && !st.sel ? `<p class="re-hint">장을 누르면 크기·문짝·색을 바꾸고, 끌면 순서가 바뀌어요</p>` : ""}
           <div class="re-start-in"><label class="cab-num"><span>하부 시작</span><input type="number" step="10" id="reS0" value="${st.start_mm.base}"><i>mm</i></label>
             <label class="cab-num"><span>상부 시작</span><input type="number" step="10" id="reS1" value="${st.start_mm.wall}"><i>mm</i></label>
+            ${!st.run_id && st.starter ? `<label class="cab-num re-starter"><span>세트</span><select id="reStarter">${P.starters.map((q) => `<option value="${esc(q.id)}" ${q.id === st.starter ? "selected" : ""}>${esc(q.id === "empty" ? "비우고 하나씩" : q.label)}</option>`).join("")}</select></label>` : ""}
             <button class="ghost small" id="reAlign" title="하부장 상판 높이를 다리 높이로 맞춰요. 가전 매입부는 그대로 둬요">상판선 맞추기</button>
             ${st.run_id ? `<button class="ghost small danger" id="reDrop">세트 지우기</button>` : ""}</div>
           ${palette()}
@@ -356,15 +357,9 @@ export function openRunEditor(mount, ctx, start = {}) {
     $("#reCancel")?.addEventListener("click", () => close(false));
     $("#reOk")?.addEventListener("click", confirm);
     $("#reWall")?.addEventListener("click", () => change(() => { st.wall_id = null; }));
-    mount.querySelectorAll("[data-starter]").forEach((b) => b.addEventListener("click", () => {
-      const s = P.starters.find((q) => q.id === b.dataset.starter);
-      change(() => {
-        const rows = starterRows(s, byId);
-        for (const t of TIERS) st.rows[t].push(...rows[t]);
-        if (s.room) { st.room = s.room; st.palRoom = s.room; }
-        st.chose = true;
-      });
-    }));
+    mount.querySelectorAll("[data-starter]").forEach((b) => b.addEventListener("click", () => change(() => useStarter(b.dataset.starter))));
+    // 벽을 누르면 기본 세트가 바로 놓인다. 다른 세트로 바꾸면 놓인 장을 그 세트로 갈아 끼운다
+    $("#reStarter")?.addEventListener("change", (e) => change(() => { for (const t of TIERS) st.rows[t] = []; st.sel = null; st.room = start.room || null; useStarter(e.target.value); }));
     mount.querySelectorAll("[data-palroom]").forEach((b) => b.addEventListener("click", () => { st.palRoom = b.dataset.palroom; render(); }));
     mount.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => add(b.dataset.add)));
     $("#reReplaceOff")?.addEventListener("click", () => { st.replace = false; render(); });
@@ -471,9 +466,22 @@ export function openRunEditor(mount, ctx, start = {}) {
     });
   };
 
+  const useStarter = (id) => {
+    const s = P.starters.find((q) => q.id === id);
+    if (!s) return;
+    const rows = starterRows(s, byId);
+    for (const t of TIERS) st.rows[t].push(...rows[t]);
+    if (s.room) { st.room = s.room; st.palRoom = s.room; }
+    st.starter = s.id;
+    st.chose = true;
+  };
   const pickWall = (wid) => {
     if (!ctx.room.walls.some((w) => w.wall_id === wid) || wid === st.wall_id) return;
-    change(() => { st.wall_id = wid; });
+    change(() => {
+      st.wall_id = wid;
+      // 처음 고른 벽이면 그 자리에 기본 세트(주방이면 주방 벽면, 거실이면 수납 벽면)를 바로 놓는다
+      if (!st.run_id && !st.chose && !TIERS.some((t) => st.rows[t].length)) useStarter(st.room === "living" ? "storage" : "kitchen");
+    });
     ctx.lookWall?.(wid);
   };
   const alignNow = async () => {

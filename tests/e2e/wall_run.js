@@ -53,12 +53,16 @@ const check = (name, ok, info = "") => {
     const at = await page.evaluate((id) => window.__lgbWallSpot?.(id), wid);
     if (!at) { check(`3D에서 벽 ${wid}이 보인다`, false); return; }
     await page.mouse.move(at[0], at[1]); await wait(150);
+    await mark();
     await page.mouse.click(at[0], at[1]);
     const want = `벽 ${room.walls.findIndex((w) => w.wall_id === wid) + 1}`;
     await page.waitForFunction((t) => (document.querySelector(".re-head h2")?.textContent || "").endsWith(t), want, { timeout: 15000 }).catch(() => {});
     const got = await page.$eval(".re-head h2", (e) => e.textContent);
-    check("3D에서 누른 벽이 골라진다", got.endsWith(want), `${want} → ${got}`);
+    check("벽을 누르면 그 벽이 골라진다", got.endsWith(want), `${want} → ${got}`);
+    // 누르면 기본 세트가 바로 놓인다 (고르는 단계 없음)
+    await page.waitForSelector("#elSvg", { timeout: 60000 }).catch(() => {}); await fresh(); await wait(800);
   };
+  const starter = (id) => act(() => page.$eval("#reStarter", (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, id));
   const scenePls = () => page.evaluate(() => window.__lgbScene?.() || null);
 
   await page.goto(BASE + "/#/");
@@ -113,13 +117,9 @@ const check = (name, ok, info = "") => {
   await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
   await page.$eval("[data-run-new]", (b) => b.click());
   await clickWall(kitchenWall.wall_id);
-  await page.waitForSelector('[data-starter="kitchen"]', { timeout: 15000 });
   await shot("run_start.png");
-  await mark();
-  await page.$eval('[data-starter="kitchen"]', (b) => b.click());
-  await page.waitForSelector("#elSvg", { timeout: 60000 }); await fresh(); await wait(1500);
   let names = await preview();
-  check("주방 시작 세트: 팬트리·냉장고장·싱크·식기세척기 자리 + 위 유리 상부장", ["선반형 팬트리", "냉장고·김치냉장고장", "싱크 하부장 800", "식기세척기 자리", "투명 유리 상부장"].every((n) => names.includes(n)), names.join(" · "));
+  check("벽을 누르자 주방 세트가 바로 놓인다: 팬트리·냉장고장·싱크·식기세척기 자리 + 위 유리 상부장", ["선반형 팬트리", "냉장고·김치냉장고장", "싱크 하부장 800", "식기세척기 자리", "투명 유리 상부장"].every((n) => names.includes(n)), names.join(" · "));
   const u0 = await usage();
   // 3단 서랍장 폭 600 → 800
   const drawerId = await page.evaluate(() => [...document.querySelectorAll(".el-mod")].find((g) => g.getAttribute("aria-label") === "3단 서랍장")?.dataset.mid);
@@ -146,8 +146,7 @@ const check = (name, ok, info = "") => {
   await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
   await page.$eval("[data-run-new]", (b) => b.click());
   await clickWall(livingWall.wall_id);
-  await page.waitForSelector('[data-starter="empty"]', { timeout: 15000 });
-  await page.$eval('[data-starter="empty"]', (b) => b.click()); await wait(500);
+  await starter("empty");
   await page.$eval('[data-palroom="living"]', (b) => b.click()); await wait(300);
   for (const id of ["living_bookshelf", "tv_base_1800", "living_glass"]) await click(`[data-add="${id}"]`);
   names = await preview();
@@ -175,9 +174,7 @@ const check = (name, ok, info = "") => {
     await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
     await page.$eval("[data-run-new]", (b) => b.click());
     await clickWall(doorWall.wall_id);
-    await mark();
-    await page.$eval('[data-starter="storage"]', (b) => b.click());
-    await page.waitForSelector("#elSvg", { timeout: 60000 }); await fresh(); await wait(800);
+    await starter("storage");
     const opS = await page.evaluate(() => [...document.querySelectorAll(".el-win rect, .el-door rect")].map((r) => +r.getAttribute("x")));
     // 시작 위치를 그 창·문 자리로 → 막는다고 나와야
     await act(() => page.$eval("#reS0", (el, v) => { el.value = String(v); el.dispatchEvent(new Event("change", { bubbles: true })); }, Math.max(0, Math.round(opS[0] || o.offset_m * 1000) - 100)));

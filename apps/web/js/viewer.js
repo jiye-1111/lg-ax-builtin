@@ -567,6 +567,9 @@ export function makeViewer(el, handlers = {}) {
 
   const rigs = new Map();    // 문 열리는 모델: placement_id → 컨트롤러 (productBox에서 붙인다)
   const rigSpecOf = new WeakMap();
+  const rigPins = new WeakMap(); // 컨트롤러 → 문마다 {노드, 닫힌 자리, 앞 모서리까지}
+  const pinDoors = (c) => { for (const { n, rest, off } of rigPins.get(c) || []) n.position.copy(rest).add(off).sub(_pin.copy(off).applyEuler(n.rotation)); };
+  const _pin = new THREE.Vector3();
   const rigSeen = new Set(); // 처음 붙었을 때만 화면에 알린다 (모델이 늦게 와도 '문 열어 보기'가 뜨게)
   const rigOpen = new Map(); // placement_id → 열어 둔 문 각도 {door_id: 도}. 다시 그려도 이어진다
   (function loop() {
@@ -590,7 +593,7 @@ export function makeViewer(el, handlers = {}) {
     if (renderer.getPixelRatio() !== Math.min(devicePixelRatio, 1.5)) resize();
     animateHeld();
     stepWalkers(dt);
-    for (const c of rigs.values()) c.update(dt);
+    for (const c of rigs.values()) { c.update(dt); pinDoors(c); }
     if (starter.visible) starterMixer?.update(dt);
     stepSunFn?.(dt);
     renderFrame(now, dt * 1000);
@@ -920,6 +923,12 @@ export function makeViewer(el, handlers = {}) {
     if (!spec || !make) return;
     try {
       const c = make(m, spec);
+      // 화면용 경첩 보정: 핸드오프 경첩은 문 뒤 바깥 모서리 한 축이라 열면 문 모서리가 옆판(장)을 약 60 mm 파고든다.
+      // 실제 제로 클리어런스 경첩처럼 문 앞 바깥 모서리를 축으로 돌린다 (옆판 겹침 0, 110°에서 옆으로 약 150 mm). 판정에는 쓰지 않는다
+      rigPins.set(c, Object.keys(spec.hinges).map((id) => {
+        const n = m.getObjectByName(id), front = new THREE.Box3().setFromObject(n).max.z;
+        return n && { n, rest: n.position.clone(), off: new THREE.Vector3(0, 0, front - n.position.z) };
+      }).filter(Boolean));
       for (const [id, deg] of Object.entries(rigOpen.get(p.placement_id) || {})) c.setDoor(id, deg);
       rigs.set(p.placement_id, c);
       rigSpecOf.set(c, spec);
