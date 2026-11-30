@@ -24,17 +24,46 @@ def read_glb(path: Path) -> dict:
     return json.loads(data[20:20 + chunk_len])
 
 
+def _mat(node: dict) -> list[list[float]]:
+    """노드 변형(TRS 또는 matrix) → 4x4 행렬"""
+    if "matrix" in node:
+        m = node["matrix"]
+        return [[m[c * 4 + r] for c in range(4)] for r in range(4)]
+    x, y, z, w = node.get("rotation", [0, 0, 0, 1])
+    sx, sy, sz = node.get("scale", [1, 1, 1])
+    tx, ty, tz = node.get("translation", [0, 0, 0])
+    r = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return [[r[0][0] * sx, r[0][1] * sy, r[0][2] * sz, tx], [r[1][0] * sx, r[1][1] * sy, r[1][2] * sz, ty],
+            [r[2][0] * sx, r[2][1] * sy, r[2][2] * sz, tz], [0, 0, 0, 1]]
+
+
+def _mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
 def bbox_mm(gltf: dict) -> dict:
+    """닫힌 모습(문이 열리는 모델은 경첩 0°) 그대로의 외형. 부모 노드 변형까지 곱한다"""
     lo, hi = [1e9] * 3, [-1e9] * 3
-    for node in gltf["nodes"]:
+    eye = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+    roots = gltf["scenes"][gltf.get("scene", 0)]["nodes"]
+    stack = [(i, eye) for i in roots]
+    while stack:
+        i, parent = stack.pop()
+        node = gltf["nodes"][i]
+        m = _mul(parent, _mat(node))
+        stack += [(c, m) for c in node.get("children", [])]
         if "mesh" not in node:
             continue
-        assert not any(k in node for k in ("rotation", "scale", "matrix")), "변형은 메시에 적용돼 있어야 한다"
-        t = node.get("translation", [0, 0, 0])
         for prim in gltf["meshes"][node["mesh"]]["primitives"]:
             acc = gltf["accessors"][prim["attributes"]["POSITION"]]
-            lo = [min(a, b + c) for a, b, c in zip(lo, acc["min"], t)]
-            hi = [max(a, b + c) for a, b, c in zip(hi, acc["max"], t)]
+            for cx in (acc["min"][0], acc["max"][0]):
+                for cy in (acc["min"][1], acc["max"][1]):
+                    for cz in (acc["min"][2], acc["max"][2]):
+                        v = [sum(m[r][k] * q for k, q in enumerate((cx, cy, cz, 1))) for r in range(3)]
+                        lo = [min(a, b) for a, b in zip(lo, v)]
+                        hi = [max(a, b) for a, b in zip(hi, v)]
     # glTF Y-up: x = 폭, y = 높이, z = 깊이
     return {"w": (hi[0] - lo[0]) * 1000, "h": (hi[1] - lo[1]) * 1000, "d": (hi[2] - lo[2]) * 1000,
             "y0": lo[1] * 1000, "cx": (hi[0] + lo[0]) * 500, "cz": (hi[2] + lo[2]) * 500}
@@ -143,3 +172,16 @@ def test_own_models_are_kept_aside_not_deleted():
     assert len(list((kept / "img/products").glob("*.webp"))) == 1119
     old = json.loads((kept / "models/products/index.json").read_text(encoding="utf-8"))["models"]
     assert len(old) == 1150
+
+
+def test_rigged_models_keep_their_moving_parts(index):
+    """문이 열리는 모델(index.json의 rig): 경첩·서랍·노크온 부품 이름이 GLB에 그대로 있고, 닫힌 모습이 카탈로그 치수다."""
+    rigged = {sku: e for sku, e in index["models"].items() if e.get("rig")}
+    assert "G646GBB341" in rigged
+    for sku, e in rigged.items():
+        spec = json.loads((MODELS / e["rig"]).read_text(encoding="utf-8"))
+        names = {n.get("name") for n in read_glb(MODELS / e["file"])["nodes"]}
+        need = [*spec["hinges"], *spec["drawers"], spec["knockon"]["pane"], spec["knockon"]["light_mesh"], spec["mullion"]["node"]]
+        assert not [n for n in need if n not in names], sku
+        for h in spec["hinges"].values():  # 위 문은 공식 110°, 아래 문은 임시 상한이라 넘지 않는다
+            assert 0 == h["min_deg"] < h["max_deg"] <= 110

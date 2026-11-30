@@ -1,0 +1,160 @@
+{
+ "sku": "G646GBB341.AKOR",
+ "coordinate_system": {
+  "CAD": "mm Z-up -Y-front",
+  "BLEND": "m Z-up -Y-front",
+  "GLB": "m Y-up +Z-front",
+  "origin": "floor center",
+  "scale": 1
+ },
+ "hinges": {
+  "door_upper_left": {
+   "pivot_mm": [
+    -455.5,
+    -288.5,
+    860
+   ],
+   "sign": -1,
+   "pose_deg": 110,
+   "min_deg": 0,
+   "max_deg": 110,
+   "official_max_deg": 110,
+   "range_status": "official_product_spec_refrigerator_compartment",
+   "baseline": [
+    "Upper-1Frame",
+    "Upper-1Panel"
+   ]
+  },
+  "door_upper_right": {
+   "pivot_mm": [
+    455.5,
+    -288.5,
+    860
+   ],
+   "sign": 1,
+   "pose_deg": 110,
+   "min_deg": 0,
+   "max_deg": 110,
+   "official_max_deg": 110,
+   "range_status": "official_product_spec_refrigerator_compartment",
+   "baseline": [
+    "Upper1Frame",
+    "Upper1Panel",
+    "knockon_glass"
+   ]
+  },
+  "door_lower_left": {
+   "pivot_mm": [
+    -455.5,
+    -288.5,
+    27
+   ],
+   "sign": -1,
+   "pose_deg": 110,
+   "min_deg": 0,
+   "max_deg": 110,
+   "official_max_deg": null,
+   "range_status": "provisional_software_cap_not_confirmed_freezer_maximum",
+   "baseline": [
+    "Lower-1Frame",
+    "Lower-1Panel"
+   ]
+  },
+  "door_lower_right": {
+   "pivot_mm": [
+    455.5,
+    -288.5,
+    27
+   ],
+   "sign": 1,
+   "pose_deg": 110,
+   "min_deg": 0,
+   "max_deg": 110,
+   "official_max_deg": null,
+   "range_status": "provisional_software_cap_not_confirmed_freezer_maximum",
+   "baseline": [
+    "Lower1Frame",
+    "Lower1Panel"
+   ]
+  }
+ },
+ "drawers": {
+  "drawer_upper_left_produce": {
+   "travel_mm": 220,
+   "minimum_door_open_deg": 85,
+   "source": "03 + manual pp19; estimated travel"
+  },
+  "drawer_upper_left_fresh": {
+   "travel_mm": 220,
+   "minimum_door_open_deg": 85,
+   "source": "03 + manual pp19; estimated travel"
+  },
+  "drawer_upper_right_produce": {
+   "travel_mm": 220,
+   "minimum_door_open_deg": 85,
+   "source": "03 + manual pp19; estimated travel"
+  },
+  "drawer_upper_right_fresh": {
+   "travel_mm": 220,
+   "minimum_door_open_deg": 85,
+   "source": "03 + manual pp19; estimated travel"
+  },
+  "drawer_freezer_left_1": {
+   "travel_mm": 260,
+   "minimum_door_open_deg": 85,
+   "source": "05 + manual p20; estimated travel"
+  },
+  "drawer_freezer_left_2": {
+   "travel_mm": 260,
+   "minimum_door_open_deg": 85,
+   "source": "05 + manual p20; estimated travel"
+  },
+  "drawer_freezer_left_3": {
+   "travel_mm": 260,
+   "minimum_door_open_deg": 85,
+   "source": "05 + manual p20; estimated travel"
+  },
+  "drawer_freezer_right_1": {
+   "travel_mm": 260,
+   "minimum_door_open_deg": 85,
+   "source": "05 + manual p20; estimated travel"
+  },
+  "drawer_freezer_right_2": {
+   "travel_mm": 260,
+   "minimum_door_open_deg": 85,
+   "source": "05 + manual p20; estimated travel"
+  },
+  "drawer_freezer_right_3": {
+   "travel_mm": 260,
+   "minimum_door_open_deg": 85,
+   "source": "05 + manual p20; estimated travel"
+  }
+ },
+ "knockon": {
+  "pane": "knockon_glass",
+  "light_mesh": "upper_ceiling_light",
+  "double_knock_toggle": true,
+  "auto_off_seconds": 10,
+  "source": "manual p16",
+  "implementation": "viewer toggles emissive material; transparent physical glass retained"
+ },
+ "mullion": {
+  "node": "mullion_fold",
+  "parent": "door_upper_left",
+  "fold_deg": 65,
+  "status": "reconstructed; viewer auto-folds with left door"
+ },
+ "hinge_status": "Opening direction and upper angular limit are checked; single-axis hinge trajectory remains a display reconstruction, not physically validated Zero Clearance kinematics.",
+ "pose_estimate_note": "Upper doors: 0..110 degrees from exact-model official product specification (refrigerator compartment). Lower doors: provisional software cap 0..110; actual freezer maximum not confirmed. Previous 126-degree photo estimate is superseded.",
+ "motion_contract": {
+  "glb_axis": "Y",
+  "blender_axis": "Z",
+  "rotation_sign_preserved": true,
+  "input": "absolute degrees",
+  "clamp": true,
+  "accumulate_rotation": false,
+  "upper_range": "official 0..110",
+  "lower_range": "provisional software 0..110, official maximum unknown",
+  "official_spec_source": "https://www.lge.co.kr/product/refrigerators/g646gbb341"
+ }
+}
