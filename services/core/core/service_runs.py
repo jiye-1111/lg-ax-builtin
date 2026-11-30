@@ -11,9 +11,10 @@ from __future__ import annotations
 import copy
 import math
 
+from recommender import bay
 from recommender.cabinet import KINDS, normalize, suggest
 from recommender.pose import _thick, room_center
-from recommender.runs import TIERS, align_counter, layout, preset_cfg, presets
+from recommender.runs import TIERS, align_counter, band, layout, preset_cfg, presets
 
 from .decor import PREFIX
 
@@ -69,7 +70,7 @@ class RunMixin:
                 "source": WALL_SOURCE_KO.get(w.measured.by if w.measured and w.measured.length_m else None, "스캔")}
 
     # ---- 모듈 설정 ----
-    def _run_cfg(self, spec: dict, old: dict | None) -> dict:
+    def _run_cfg(self, spec: dict, old: dict | None, app_sku: str | None = None) -> dict:
         """요청 모듈 → 장 설정. 같은 장이면 지금 설정 위에, 프리셋을 바꾸면(교체) 새 프리셋에 마감만 이어 받는다."""
         pre = spec.get("preset")
         if old is not None and (not pre or pre == old["cab"].get("preset")):
@@ -86,7 +87,7 @@ class RunMixin:
             cur = {"kind": spec["kind"]}
         else:
             raise self._invalid("모듈에 preset이나 kind가 있어야 해요")
-        for k in ("outer_mm", "parts", "finish", "measured_mm"):
+        for k in ("outer_mm", "parts", "finish", "measured_mm", "drawing_mm", "scanned_mm"):
             if spec.get(k):
                 cur[k] = {**(cur.get(k) or {}), **spec[k]}
         for k in ("mode", "glass", "base_mm"):
@@ -95,12 +96,16 @@ class RunMixin:
         if cur.get("mode") == "existing" and "measured_mm" not in cur:
             cur["measured_mm"] = {a: None for a in "whd"}
         if cur.get("mode", "new") == "new":
-            cur.pop("measured_mm", None)
+            for k in ("measured_mm", "drawing_mm", "scanned_mm"):
+                cur.pop(k, None)
         cfg = self._cab_cfg(cur)
         app = spec.get("app") or {}
-        if app.get("sku") and cfg["mode"] == "new" and not spec.get("outer_mm") and KINDS[cfg["kind"]].get("host"):
-            self._cab_category_ok(cfg["kind"], app["sku"])
-            cfg = suggest(cfg["kind"], self.cab_rules.get(app["sku"]), cfg) or cfg  # 공식 기준이 있는 모델만 그 치수로
+        sku = app.get("sku") or app_sku
+        if sku and cfg["mode"] == "new" and not spec.get("outer_mm") and KINDS[cfg["kind"]].get("host") \
+                and (app.get("sku") or bay.is_bay_rule(self.cab_rules.get(sku))):
+            self._cab_category_ok(cfg["kind"], sku)
+            # 공식 기준이 있는 모델만 그 치수로. 이미 놓은 가전을 감쌀 때는 가전 기준 규칙(schema 2)이 있는 모델만
+            cfg = suggest(cfg["kind"], self.cab_rules.get(sku), cfg) or cfg
             if pre:
                 cfg["preset"] = pre
         if spec.get("dims_by"):
@@ -120,10 +125,12 @@ class RunMixin:
         pls = p["scene_state"]["placements"]
         mine = {x["placement_id"]: x for x in pls if (x.get("cab") or {}).get("run", {}).get("id") == rid}
         cfgs, rows, apps, n = {}, {t: [] for t in TIERS}, {}, 0
+        by_id = {x["placement_id"]: x for x in pls}
         for tier in TIERS:
             for m in (spec.get("rows") or {}).get(tier, []):
                 old = mine.get(m.get("id")) if m.get("id") else None
-                cfg = self._run_cfg(m, old)
+                linked = by_id.get((m.get("app") or {}).get("id") or "")
+                cfg = self._run_cfg(m, old, linked["sku"] if linked and not linked.get("cab") else None)
                 if old is not None:
                     mid = old["placement_id"]
                 else:
@@ -138,6 +145,10 @@ class RunMixin:
             ids = [r["id"] for r in rows["base"]]
             fixed, notes = align_counter([cfgs[i] for i in ids])
             cfgs.update(zip(ids, fixed))
+        if spec.get("align_front"):
+            notes += self._align_front(rows, cfgs, apps, by_id)
+        # 감쌀 가전이 원래 있던 자리 (옮긴 만큼 알려 주려고)
+        before = {a["id"]: copy.deepcopy(by_id[a["id"]]) for a in apps.values() if a and a.get("id") in by_id}
         run = {"run_id": rid, "wall_id": wall["wall_id"], "room": spec.get("room") or (old_run or {}).get("room"),
                "start_mm": {t: max(-2000, min(20000, round(float((spec.get("start_mm") or {}).get(t, 0) or 0)))) for t in TIERS},
                "rows": rows}
@@ -148,11 +159,91 @@ class RunMixin:
         if old_run is not None:
             runs.remove(old_run)
         runs.append(run)
+        anchor = spec.get("anchor_app")
+        if anchor:
+            notes += self._run_anchor(room, run, cfgs, wall, apps, by_id.get(anchor))
         self._run_place(room, p, run, cfgs, wall)
         for mid, app in apps.items():
             self._run_link(p, mid, app)
         self._rejudge_all(room, p)
+        notes += self._run_moved(p, apps, before)
         return self._run_report(room, p, run, wall, notes)
+
+    # ---- 가전 기준 맞춤장 (docs/specs/appliance-bay.md) ----
+    def _run_anchor(self, room, run: dict, cfgs: dict, wall: dict, apps: dict, app: dict | None) -> list[str]:
+        """감쌀 가전이 놓여 있던 자리에 가전 장을 맞춘다: 장 안 가전 자리(칸 가운데)가 원래 가전 가운데와 옆으로 같게 시작 위치를 정한다.
+        벽 끝을 넘으면 벽 안으로 당기고 그만큼 옮겨진다고 알린다."""
+        if app is None or app.get("cab"):
+            raise self._invalid("기준으로 삼을 가전이 없어요")
+        mid = next((m for m, a in apps.items() if a and a.get("id") == app["placement_id"]), None)
+        if mid is None or mid not in {r["id"] for r in run["rows"]["base"]}:
+            raise self._invalid("기준 가전을 넣을 장이 세트 아래 줄에 있어야 해요")
+        run["start_mm"]["base"] = 0
+        lay = layout(wall, run, cfgs)
+        m = next(x for x in lay["modules"] if x["id"] == mid)
+        rule = self._bay_rule({"cab": cfgs[mid]}, app["sku"])
+        x_off = bay.geometry(rule, cfgs[mid])["x_mm"] if rule else 0
+        du, _df = self._local({"center_xz": m["center_xz"], "yaw_rad": m["yaw_rad"]}, app["center_xz"])
+        want = round(du - x_off)
+        row = [x for x in lay["modules"] if x["tier"] == "base"]
+        lo, hi = -row[0]["s0"], lay["length_mm"] - row[-1]["s1"]
+        start = max(lo, min(hi, want)) if hi >= lo else want
+        run["start_mm"]["base"] = max(-2000, min(20000, start))
+        return [f"벽 끝 때문에 가전 장이 원래 가전 자리에서 옆으로 {abs(start - want):,} mm 옮겨져요"] if abs(start - want) > 1 else []
+
+    def _run_moved(self, p: dict, apps: dict, before: dict) -> list[str]:
+        """감싼 가전이 원래 자리에서 옮겨진 거리 (장 기준 옆·앞 mm). 미리보기에서 보여 주고, 적용해야 옮긴다."""
+        notes = []
+        pls = {x["placement_id"]: x for x in p["scene_state"]["placements"]}
+        for mid, a in apps.items():
+            y0 = before.get((a or {}).get("id"))
+            cab = pls.get(mid)
+            if y0 is None or cab is None or not cab.get("cab_check"):
+                continue
+            y1 = pls[y0["placement_id"]]
+            du, df = self._local({"center_xz": y0["center_xz"], "yaw_rad": cab["yaw_rad"]}, y1["center_xz"])
+            moved = {"lateral": round(du, 1), "front": round(df, 1)}
+            if "review" in cab["cab_check"]:
+                cab["cab_check"]["review"]["moved_mm"] = moved
+            if abs(du) > 1 or abs(df) > 1:
+                parts = ([f"옆으로 {abs(round(du)):,} mm"] if abs(du) > 1 else []) + ([f"{'앞' if df > 0 else '뒤'}로 {abs(round(df)):,} mm"] if abs(df) > 1 else [])
+                notes.append(f"장에 맞춰 가전이 {' · '.join(parts)} 옮겨져요 (적용해야 옮겨요)")
+        return notes
+
+    def _align_front(self, rows: dict, cfgs: dict, apps: dict, by_id: dict) -> list[str]:
+        """'앞면 맞추기': 새로 설계하는 옆 장 깊이를 가전 장 깊이에 맞춘다 (등은 벽에 붙어 있으니 앞면이 한 줄이 된다).
+        냉장고장 옆 키큰장은 냉장고장 깊이로, 식기세척기 자리 옆 하부장은 그 깊이로. 기존 장(실측)은 바꾸지 않고 알린다."""
+        notes = []
+        ids = [r["id"] for r in rows["base"]]
+        for i, mid in enumerate(ids):
+            c = cfgs[mid]
+            if c["kind"] not in ("fridge", "dishwasher") or c.get("mode") == "existing":
+                continue
+            a = apps.get(mid) or {}
+            sku = a.get("sku") or (by_id.get(a.get("id") or "") or {}).get("sku")
+            if not self._bay_rule({"cab": c}, sku):
+                continue
+            want_band = "tall" if c["kind"] == "fridge" else "base"
+            for j in (i - 1, i + 1):
+                if not 0 <= j < len(ids):
+                    continue
+                o = cfgs[ids[j]]
+                if band(o) != want_band or KINDS[o["kind"]].get("host") or o["outer_mm"]["d"] == c["outer_mm"]["d"]:
+                    continue
+                label = self._cab_label(o)
+                if o.get("mode") == "existing":
+                    notes.append(f"{label}은 실측한 기존 장이라 깊이를 그대로 뒀어요")
+                    continue
+                o = copy.deepcopy(o)
+                old_d = o["outer_mm"]["d"]
+                o["outer_mm"]["d"] = c["outer_mm"]["d"]
+                try:
+                    cfgs[ids[j]] = self._cab_cfg(o)
+                except Exception:
+                    notes.append(f"{label} 깊이를 {c['outer_mm']['d']:,} mm로 바꿀 수 없어 그대로 뒀어요")
+                    continue
+                notes.append(f"{label} 깊이를 {old_d:,} → {c['outer_mm']['d']:,} mm로 바꿔 앞면을 맞췄어요. 문 열림을 다시 봐 주세요")
+        return notes
 
     def _drop_cabs(self, p: dict, ids: set[str]) -> None:
         if not ids:
@@ -216,7 +307,7 @@ class RunMixin:
             self._unlink_app(p, cur)
             opt = self._color_option(prod, None)
             size = [d.w / 1000, d.h / 1000, d.d / 1000]
-            c, yaw = self._cab_slot(cab, size)
+            c, yaw = self._cab_slot(cab, size, app["sku"])
             pls.append({"placement_id": self.db.next_id("pl") if not cab_id.startswith("new") else f"{cab_id}_app", "sku": app["sku"],
                         "zone_id": None, "center_xz": c, "yaw_rad": yaw, "size_m": size, "wall_id": None,
                         "color": opt.color if opt else None, "hex": opt.hex_approx if opt else None, "verdict": "unknown",
@@ -277,9 +368,14 @@ class RunMixin:
             app = next((y for y in pls if y.get("in_cab") == x["placement_id"]), None)
             src = "실측" if c["mode"] == "existing" else ("입력값" if c.get("dims_by") == "user" else "프리셋")
             label = pre.get(c.get("preset"), {}).get("label") or KINDS[c["kind"]]["label"]
+            rv = (x.get("cab_check") or {}).get("review")
+            host = bool(KINDS[c["kind"]].get("host"))
+            role = ("measured" if c["mode"] == "existing" else "user" if c.get("dims_by") == "user"
+                    else "proposal" if rv else "start" if host else "preset")
             mods.append({**m, "label": label, "kind": c["kind"], "dims_src": src, "verdict": x.get("verdict"),
                          "reasons": x.get("reasons", []), "app": app and {"id": app["placement_id"], "sku": app["sku"],
-                                                                         "cab_made": app.get("cab_made", True)}})
+                                                                         "cab_made": app.get("cab_made", True)},
+                         "bay": rv, "dims_role": role})
             if KINDS[c["kind"]].get("host"):
                 chk = x.get("cab_check")
                 if chk:

@@ -767,6 +767,8 @@ class RunModule(BaseModel):
     base_mm: Optional[Mm] = None
     mode: Optional[Literal["new", "existing"]] = None
     measured_mm: Optional[MmBox] = None
+    drawing_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 도면에서 읽은 값 (실측과 따로 둠)")
+    scanned_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 스캔에서 잰 값 (실측과 따로 둠)")
     dims_by: Optional[Literal["user"]] = None
     app: Optional[RunApp] = None
 
@@ -791,6 +793,8 @@ class RunIn(BaseModel):
     start_mm: RunStart = Field(default_factory=RunStart)
     rows: RunRows = Field(default_factory=RunRows)
     align: bool = Field(False, description="하부 장 상판 높이를 다리 높이로 맞추기 (가전 매입부는 그대로)")
+    anchor_app: Optional[str] = Field(None, max_length=40, description="이 가전(이미 놓은 것)이 있던 자리에 가전 장 가운데를 맞춰 세트 시작 위치를 정함")
+    align_front: bool = Field(False, description="새로 설계하는 옆 키큰장·하부장 깊이를 가전 장 앞면에 맞추기 (기존 장은 그대로)")
 
 
 def _run_spec(body: RunIn) -> dict:

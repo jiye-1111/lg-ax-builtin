@@ -140,7 +140,7 @@ def test_rules_point_only_at_the_models_the_guide_names():
 
 def test_fridge_rules_match_catalog_values_from_lgecom():
     for rule in RULES.all():
-        if rule["install"] != "built_in_look":
+        if rule["install"] != "built_in_look" or rule.get("schema") == 2:  # 가전 기준 맞춤장 규칙은 test_bay.py가 본다
             continue
         for sku in rule["applies_to"]:
             p = CATALOG[sku]

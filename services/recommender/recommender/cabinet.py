@@ -59,7 +59,7 @@ KINDS: dict[str, dict] = {
     "fridge": {"label": "냉장고·김치냉장고장", "stage": 1, "host": ("refrigerator", "kimchi_refrigerator", "freezer"), "band": "tall",
                "outer": (958, 2300, 720), "parts": {**FRAME, "upper_h": 400, "doors": 2}},
     "dishwasher": {"label": "식기세척기 자리", "stage": 1, "host": ("dishwasher",), "band": "base",
-                   "outer": (636, 850, 600), "parts": {**FRAME, "counter": 30, "toe_kick": 150, "kick_across": False}},
+                   "outer": (636, 850, 600), "parts": {**FRAME, "counter": 30, "toe_kick": 150, "toe_recess": 50, "kick_across": False}},
     "sink": {"label": "싱크 하부장", "stage": 1, "band": "base", "outer": (900, 850, 600), "parts": {**BASE, "doors": 2, "bowl": True}},
     "drawer": {"label": "서랍형 하부장", "stage": 1, "band": "base", "outer": (600, 850, 600), "parts": {**BASE, "back": 9, "drawers": 3}},
     "base": {"label": "하부장", "stage": 1, "band": "base", "outer": (600, 910, 600),
@@ -168,11 +168,16 @@ def normalize(cfg: dict) -> dict:
         parts[k] = int(v) if k in ("shelves", "drawers", "doors") else _int_if(v)
     out = {"kind": kind, "mode": mode, "outer_mm": outer, "parts": parts}
     if mode == "existing":
-        m = cfg.get("measured_mm") or {}
-        out["measured_mm"] = {a: (None if m.get(a) is None else _int_if(_num(m[a], f"실측 {a}"))) for a in "whd"}
-        for a, v in out["measured_mm"].items():
-            if v is not None and not 1 <= v <= OUTER_RANGE[a][1]:
-                raise ValueError(f"실측 {a}가 너무 작거나 커요")
+        # 줄자 실측·도면·스캔 값은 따로 둔다 (판정은 실측 → 도면 → 스캔 순서, 서로 덮어쓰지 않는다)
+        for key, ko in (("measured_mm", "실측"), ("drawing_mm", "도면"), ("scanned_mm", "스캔")):
+            m = cfg.get(key)
+            if m is None and key != "measured_mm":
+                continue
+            m = m or {}
+            out[key] = {a: (None if m.get(a) is None else _int_if(_num(m[a], f"{ko} {a}"))) for a in "whd"}
+            for a, v in out[key].items():
+                if v is not None and not 1 <= v <= OUTER_RANGE[a][1]:
+                    raise ValueError(f"{ko} {a}가 너무 작거나 커요")
     finish = {**DEFAULT_FINISH}
     for k, v in (cfg.get("finish") or {}).items():
         if k not in FINISH_PARTS:
@@ -251,6 +256,10 @@ def suggest(kind: str, rule: dict | None, base: dict | None = None) -> dict | No
     if not rule:
         return None
     cfg = normalize({**(base or {}), "kind": kind, "mode": "new"})
+    if rule.get("schema") == 2:  # 가전 기준 맞춤장: 공식 조건으로 잡은 안쪽 + 판재 (recommender.bay)
+        from .bay import propose_outer
+        cfg["outer_mm"] = propose_outer(rule, cfg)
+        return normalize(cfg)
     want = {a: rule["axes"][a]["recommend"] for a in "whd"}
     p = cfg["parts"]
     cfg["outer_mm"] = {

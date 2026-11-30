@@ -724,6 +724,8 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         hidden = set(p["scene_state"].get("hidden_objects") or [])
         things = [(o.category, (o.position[0], o.position[2])) for o in room.objects if o.object_id not in hidden]
         for x in p["scene_state"].get("placements") or []:
+            if is_decor(x.get("sku")):  # 꾸미기 가구·맞춤장은 카탈로그에 없다 (방 이름은 LG 가전과 스캔 가구로)
+                continue
             prod = self.catalog.get(x.get("sku"))
             if prod and x.get("center_xz"):
                 things.append((prod.category, tuple(x["center_xz"])))
@@ -1208,7 +1210,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
     def _rejudge_all(self, room: Room, p: dict) -> None:
         """한 제품이 움직이거나 가구를 치우면 나머지 배치도 다시 판정한다 (자유 배치만)."""
         self._runs_sync(room, p)  # 벽면 세트: 고치거나 지운 장이 있으면 남은 장을 다시 늘어놓는다
-        self._cabinets_sync(p)  # 맞춤장 안 가전은 장 자리로 먼저 옮긴다
+        self._cabinets_sync(p, room)  # 맞춤장 안 가전은 장 자리로 먼저 옮긴다
         self._slot_covers(room, p)
         # 먼저 높이부터: 받치던 가구가 빠졌으면 바닥으로 내려온 것으로 보고 서로 판정한다
         # 바닥에 있다가 방금 책상 위로 올라간 것도 여기서 높이를 적어야, 받친 책상이 "겹침"으로 잘못 나오지 않는다
@@ -1242,7 +1244,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             if up:
                 x["float" if prod.category == ISLAND_HOOD else "hung"] = True  # 걸거나 매단 것: base_m이 고른 높이
         self._sync_hoods(room, p)
-        self._cabinets_sync(p)  # 장 판정은 옆 장까지 다 놓인 뒤에
+        self._cabinets_sync(p, room)  # 장 판정은 옆 장까지 다 놓인 뒤에
 
     # ---- 인덕션 위 후드 (docs/specs/fit-rules.md '인덕션 위 후드') ----
     HOOD_WALL_REACH_M = 0.35          # 인덕션 가운데가 벽 후드 가운데에서 이 안이면 벽에 건다. 멀면 천장에서 내린다

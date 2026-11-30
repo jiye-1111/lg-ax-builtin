@@ -110,7 +110,9 @@ export function layout(cab) {
     if (ct > 0) out.push(bx("counter", "top", [-W / 2, H - ct, zb, W / 2, H, D / 2]));
     const back = P(cab, "back");
     if (back > 0) out.push(bx("back", "body", [xl, 0, zb, xr, H - ct, zb + back]));
-    if (cab.parts?.kick_across) out.push(bx("kick", "kick", [xl, 0, D / 2 - KICK_RECESS - PANEL, xr, P(cab, "toe_kick"), D / 2 - KICK_RECESS]));
+    // 식기세척기 앞을 지나는 걸레받이: 옆 하부장처럼 문 앞면 줄(상판 끝에서 20 mm 안)에서 toe_recess만큼 들어간다
+    const rc = (cab.parts?.toe_recess ?? KICK_RECESS) + OVERHANG;
+    if (cab.parts?.kick_across) out.push(bx("kick", "kick", [xl, 0, D / 2 - rc - PANEL, xr, P(cab, "toe_kick"), D / 2 - rc]));
     return { parts: out, cavity: [xl, 0, zb + back, xr, H - ct, D / 2] };
   }
   if (NEW_KINDS.has(kind)) return layoutMore(cab);
