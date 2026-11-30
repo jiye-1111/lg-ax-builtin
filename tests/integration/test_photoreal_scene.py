@@ -214,3 +214,24 @@ def test_small_leftovers_keep_the_ai_photo_not_blender(c, svc, pid, scene, monke
     svc.photo_checker = Checker(one, one)
     r = c.post(f"/api/projects/{pid}/photoreal", json=shot(objects=scene))
     assert r.status_code == 200 and r.json()["model"] != "blender" and not ran
+
+
+def test_lost_inside_walls_go_to_blender(c, svc, pid, scene, monkeypatch):
+    import json
+    import subprocess
+
+    from worker import runner
+
+    def run(cmd, **kw):
+        job = json.loads(open(cmd[cmd.index("--job") + 1], encoding="utf-8").read())  # noqa: SIM115
+        Image.new("RGB", (48, 32), (90, 120, 150)).save(job["out_png"], "PNG")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(runner, "blender_bin", lambda: "blender")
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    monkeypatch.setenv("USE_BLENDER", "1")
+    walls = [{"kind": "walls", "what": "the inside walls are gone, rooms merged", "where": "whole picture"}]
+    svc.photo_checker = Checker(walls, walls)
+    r = c.post(f"/api/projects/{pid}/photoreal", json=shot(objects=scene))
+    assert r.status_code == 200 and r.json()["model"] == "blender"
+    assert "keep every wall" in svc.image_client.prompts[1]

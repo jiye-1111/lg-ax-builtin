@@ -218,7 +218,7 @@ class PhotorealMixin:
         try:
             out, wrong = self._ai_photo(pid, p, view, m, spot, t, camera, products, sun, objects, crop)
             model = photoreal.MODEL
-            if len(wrong) >= BLENDER_IF:  # 두 번 그려도 많이 다르다: 서버 Blender가 치수 그대로 그린 것 (못 그리면 덜 틀린 AI 그림)
+            if len(wrong) >= BLENDER_IF or any(w.get("kind") == "walls" for w in wrong):  # 벽이 사라지면 다른 집이다  # 두 번 그려도 많이 다르다: 서버 Blender가 치수 그대로 그린 것 (못 그리면 덜 틀린 AI 그림)
                 bl = self._blender_photo(pid, camera, t, sun[0] if sun else None) if camera else None
                 if bl is not None:
                     out, model = bl, "blender"

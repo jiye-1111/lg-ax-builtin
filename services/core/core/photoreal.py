@@ -34,6 +34,7 @@ same objects. It is a re-lighting and re-texturing job, not a redesign.
 
 Must stay identical (most important):
 - The same camera angle and framing, room shape, walls, doors and windows. Do not zoom, crop, rotate or shift.
+  Every inside wall between rooms stays exactly where it is: never merge rooms into one open space.
   The plain background outside the cut-away room stays plain and empty.
 - Only the objects in the OBJECTS list below exist. Each one stays at its place in the first image with the same size,
   outline and facing, and keeps its type: a bed stays a bed, a chair stays a chair, a table stays a table, a cabinet
@@ -138,7 +139,7 @@ def match_light(view: Image.Image, out: Image.Image, alpha: Image.Image) -> Imag
     return Image.fromarray(v.astype(np.uint8))
 
 
-ALIGN_SCALES = [round(0.9 + 0.02 * i, 2) for i in range(26)]  # AI가 화면을 키우거나 줄여 그리는 배율 후보 (0.9~1.4)
+ALIGN_SCALES = [round(0.7 + 0.02 * i, 2) for i in range(36)]  # AI가 화면을 키우거나 줄여 그리는 배율 후보 (0.7~1.4)
 ALIGN_MIN = 0.2  # 맞춘 뒤에도 윤곽이 이만큼 안 겹치면 제품을 얹지 않는다 (얹으면 두 대로 보임)
 
 

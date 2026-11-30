@@ -29,6 +29,8 @@ Find only clear differences in OBJECTS between them:
 - moved: an object clearly in another place
 - floating: an object hanging in the air that stands on the floor or on furniture in image 1
 - overlap: objects that are apart in image 1 but overlap or merge in image 2
+- walls: a wall, partition, door or window of image 1 is gone or new in image 2 (for example rooms merged into one
+  open space), or the room is clearly smaller, larger or shifted in the picture
 Ignore everything else: colours, materials, textures, lighting, sun patches, shadows, reflections, small details,
 handles, logos, wall or floor finish, sharpness, and the plain background outside the room.
 Image 1 may show coloured overlays or lines on the floor; ignore them.
@@ -39,7 +41,7 @@ If the two pictures hold the same objects in the same places, answer with no pro
 
 class Problem(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["added", "missing", "duplicated", "changed", "moved", "floating", "overlap"]
+    kind: Literal["added", "missing", "duplicated", "changed", "moved", "floating", "overlap", "walls"]
     what: str = Field(description="what object, a few English words, e.g. 'a white sofa'")
     where: str = Field(description="where in image 2, e.g. 'lower left'")
 

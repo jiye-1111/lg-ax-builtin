@@ -157,6 +157,8 @@ _FIX = {
     "moved": "{what} ({where}) must stay exactly where it is in the first image.",
     "floating": "{what} ({where}) must rest on the floor or on the object under it, as in the first image, never in the air.",
     "overlap": "{what} ({where}) must not overlap or merge with other objects: keep them apart as in the first image.",
+    "walls": "{what} ({where}): keep every wall, partition, door and window exactly as in the first image, with the room "
+             "at the same size and place in the picture.",
 }
 
 
