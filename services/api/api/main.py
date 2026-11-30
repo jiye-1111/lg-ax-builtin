@@ -493,6 +493,7 @@ def set_style(pid: str, body: StyleIn, s: Service = S):
 class FinishIn(BaseModel):
     finish_id: str = Field(min_length=1, max_length=64)
     tone: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    room_id: Optional[str] = Field(default=None, max_length=32)
 
 
 class AiStyleIn(BaseModel):
@@ -508,7 +509,12 @@ def finishes(s: Service = S):
 
 @app.post("/api/projects/{pid}/finishes")
 def apply_finish(pid: str, body: FinishIn, s: Service = S):
-    return s.apply_finish(pid, body.finish_id, body.tone)
+    return s.apply_finish(pid, body.finish_id, body.tone, body.room_id)
+
+
+@app.get("/api/projects/{pid}/rooms")
+def list_rooms(pid: str, s: Service = S):
+    return s.rooms(pid)
 
 
 @app.post("/api/projects/{pid}/style/ai")

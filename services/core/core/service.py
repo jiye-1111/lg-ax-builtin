@@ -714,8 +714,25 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
                 return f
         raise NotFound(f"마감재 없음: {finish_id}")
 
-    def apply_finish(self, pid: str, finish_id: str, tone: str | None = None) -> dict:
-        """실제 벽지·바닥재를 벽 전체 또는 바닥에 적용. 3D 색은 그 톤(근사색), 질감은 웹이 finish_ids로 그린다."""
+    def rooms(self, pid: str) -> dict:
+        """벽으로 닫힌 칸 = 방. 이름은 안에 있는 가구·가전으로 붙인다 (침실·주방·거실·욕실·방).
+        sides = 벽마다 왼쪽·오른쪽 면이 보는 방 (벽 start→end 방향 기준)"""
+        from worker.rooms import find_rooms, name_rooms
+
+        p = self.get_project(pid)
+        room = self._standing(self.get_room(pid), p)
+        hidden = set(p["scene_state"].get("hidden_objects") or [])
+        things = [(o.category, (o.position[0], o.position[2])) for o in room.objects if o.object_id not in hidden]
+        for x in p["scene_state"].get("placements") or []:
+            prod = self.catalog.get(x.get("sku"))
+            if prod and x.get("center_xz"):
+                things.append((prod.category, tuple(x["center_xz"])))
+        rooms, sides = find_rooms(room.walls)
+        return {"rooms": name_rooms(rooms, things), "sides": sides}
+
+    def apply_finish(self, pid: str, finish_id: str, tone: str | None = None, room_id: str | None = None) -> dict:
+        """실제 벽지·바닥재를 집 전체(벽·바닥) 또는 방 하나의 벽에 적용. 3D 색은 그 톤(근사색), 질감은 웹이 finish_ids로 그린다.
+        room_id가 있으면 그 방 벽만 (scene_state.room_finishes). 집 전체로 칠하면 방마다 칠한 것은 지운다."""
         f = self.get_finish(finish_id)
         try:
             t = f.tone(tone)
@@ -723,10 +740,19 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             raise Invalid(str(e)) from None
         p = self.get_project(pid)
         st = p["scene_state"]
+        if room_id:
+            if f.kind != "wall":
+                raise Invalid("방마다 칠하는 것은 벽지만")
+            if room_id not in {r["room_id"] for r in self.rooms(pid)["rooms"]}:
+                raise NotFound(f"방 없음: {room_id}")
+            st.setdefault("room_finishes", {})[room_id] = {"id": f.id, "tone": t.hex}
+            self._save_project(p)
+            return self._rebuild(pid)
         st.setdefault("finish_ids", {})[f.kind] = {"id": f.id, "tone": t.hex}
         st["materials"][f.kind] = t.hex
         if f.kind == "wall":
             st.pop("wall_colors", None)  # 벽마다 칠한 색보다 벽지가 우선
+            st.pop("room_finishes", None)  # 집 전체로 칠하면 방마다 칠한 것도 같이 바뀐다
         self._save_project(p)
         return self._rebuild(pid)
 

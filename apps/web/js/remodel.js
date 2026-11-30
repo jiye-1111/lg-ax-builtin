@@ -517,7 +517,7 @@ export async function customer(pid) {
     wantHoverHit: () => furnPick,
     onHoverHit: (h) => furnHover(h),
     onLeave: () => { hovering = false; hideProbe(); if (armed) ghost(null); if (armedRouter) viewer.routerFollow(null); if (armedStart) viewer.personFollow(null); },
-    onClick: ({ hit, point }) => {
+    onClick: ({ hit, point, event }) => {
       if (!project || !room) return; // 집을 다 받기 전에 누른 것은 넘긴다
       if (measuring) { if (hit?.type === "wall") measureWall(hit.id); return; }
       hit = cabHost(hit);
@@ -528,6 +528,10 @@ export async function customer(pid) {
       }
       if (wallPicking) { if (hit?.type === "wall") removeWall(hit.id); return; }
       if (wallMatPick) { if (hit?.type === "wall") chooseWallMat(hit.id); return; }
+      if (roomPicking() && !armed && !viewer.held() && hit?.type !== "placement" && hit?.type !== "object") { // 벽지 탭: 바닥·벽을 누르면 그 방을 칠할 곳으로
+        const r = roomAt(viewer.roomPointAt(event));
+        if (r) { pickPaintRoom(r.room_id); return; }
+      }
       if (point && floorAction(point)) return;
       if (hit?.type === "router") { if (mode === "move" && !armed) pickUp(hit, point); return; }
       if (hit?.type === "placement" || hit?.type === "object") { // 누른 곳(등받이·헤드·상판)을 기억해 두면 색 버튼이 그 부위부터 연다
@@ -827,11 +831,23 @@ export async function customer(pid) {
   let FIN = [];
   const finById = (id) => FIN.find((f) => f.id === id);
   const curFinish = (kind) => project?.scene_state.finish_ids?.[kind] || null;
-  const finishSet = () => Object.fromEntries(["wall", "floor"].map((k) => [k, finById(curFinish(k)?.id)]).filter(([, f]) => f));
+  // 방마다 벽지: 벽으로 닫힌 칸이 방 (GET /rooms). paintRoom = 지금 칠할 방 (null이면 집 전체)
+  let ROOMS = { rooms: [], sides: {} }, paintRoom = null;
+  const roomFin = () => project?.scene_state.room_finishes || {};
+  const finishSet = () => {
+    const out = Object.fromEntries(["wall", "floor"].map((k) => [k, finById(curFinish(k)?.id)]).filter(([, f]) => f));
+    const rooms = Object.fromEntries(Object.entries(roomFin()).map(([rid, v]) => [rid, finById(v.id) ? { finish: finById(v.id), tone: v.tone } : null]).filter(([, v]) => v));
+    if (Object.keys(rooms).length) Object.assign(out, { rooms, sides: ROOMS.sides });
+    return out;
+  };
+  const inPoly = ([x, y], poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, ay] = poly[i], [bx, by] = poly[j]; if ((ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) c = !c; } return c; };
+  const roomAt = (p) => (p ? ROOMS.rooms.filter((r) => inPoly(p, r.polygon)).sort((a, b) => a.area_m2 - b.area_m2)[0] || null : null);
+  const roomPicking = () => libTab === "finish" && ROOMS.rooms.length > 1;
+  const markPaintRoom = () => viewer.markRoom(roomPicking() && paintRoom ? ROOMS.rooms.find((r) => r.room_id === paintRoom)?.polygon : null);
   const FIN_KIND = [["wall", "벽지"], ["floor", "바닥"]];
   const toneLabel = (f, t) => `${TEXTURE_KO[f.texture]} ${t.name.replace(/ 톤$/, "")}`;
   const finChip = (f, t) => {
-    const cur = curFinish(f.kind), on = cur?.id === f.id && cur.tone === t.hex, label = toneLabel(f, t);
+    const cur = f.kind === "wall" && paintRoom ? roomFin()[paintRoom] || curFinish("wall") : curFinish(f.kind), on = cur?.id === f.id && cur.tone === t.hex, label = toneLabel(f, t);
     return `<button class="fin-sw${on ? " on" : ""}" data-fin="${esc(f.id)}" data-tone="${esc(t.hex)}" role="radio" aria-checked="${on}" aria-label="${esc(label)}" title="${esc(label)}"><img src="${swatchUrl(f, t.hex, 96)}" alt="" width="48" height="48" draggable="false"></button>`;
   };
   const libAside = studio.querySelector(".lib");
@@ -877,6 +893,7 @@ export async function customer(pid) {
     document.querySelectorAll("#libTabs [data-tab]").forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     saveUiState(pid, { libTab: t });
     renderDecorLib();
+    markPaintRoom(); // 벽지 탭을 떠나면 방 테두리를 지운다
     if (t === "lg") syncCatsMore(); // 탭이 가려져 있을 때는 칩 높이를 잴 수 없다
   };
   document.querySelectorAll("#libTabs [data-tab]").forEach((b) => (b.onclick = () => setLibTab(b.dataset.tab)));
@@ -2431,15 +2448,31 @@ export async function customer(pid) {
   function renderFinishes() {
     if (libTab !== "finish") return;
     const box = document.getElementById("decorLib");
-    box.innerHTML = FIN_KIND.map(([kind, title]) => `<section class="dsec"><h3>${title}</h3>
+    if (paintRoom && !ROOMS.rooms.some((r) => r.room_id === paintRoom)) paintRoom = null; // 벽을 헐어 방이 바뀌었다
+    const many = ROOMS.rooms.length > 1, painted = roomFin();
+    // 칠할 곳: 집 전체 / 방 하나. 방 칩에는 그 방 벽지 색을 작게 보여 준다
+    const where = many ? `<div class="room-pick" role="radiogroup" aria-label="칠할 곳">
+        <button class="chip${paintRoom ? "" : " on"}" data-room="" role="radio" aria-checked="${!paintRoom}">집 전체</button>
+        ${ROOMS.rooms.map((r) => { const on = r.room_id === paintRoom, tone = painted[r.room_id]?.tone; return `<button class="chip${on ? " on" : ""}" data-room="${esc(r.room_id)}" role="radio" aria-checked="${on}">${tone ? `<i class="room-dot" style="background:${esc(tone)}"></i>` : ""}${esc(r.name)}</button>`; }).join("")}
+      </div><p class="room-tip">${paintRoom ? `${esc(ROOMS.rooms.find((r) => r.room_id === paintRoom).name)} 벽만 칠해요` : "3D에서 방을 눌러도 골라져요"}</p>` : "";
+    box.innerHTML = FIN_KIND.map(([kind, title]) => `<section class="dsec"><h3>${title}</h3>${kind === "wall" ? where : ""}
       <div class="fin-sws" role="radiogroup" aria-label="${title} 색깔">${FIN.filter((f) => f.kind === kind).flatMap((f) => f.tones.map((t) => finChip(f, t))).join("")}</div></section>`).join("");
+    box.querySelectorAll("[data-room]").forEach((b) => (b.onclick = () => pickPaintRoom(b.dataset.room || null)));
     box.querySelectorAll("[data-fin]").forEach((b) => (b.onclick = guard(async () => {
-      const f = finById(b.dataset.fin);
-      await post(`/api/projects/${pid}/finishes`, { finish_id: f.id, tone: b.dataset.tone });
-      toast(f.kind === "wall" ? "벽지 색을 바꿨어요" : "바닥 색을 바꿨어요");
+      const f = finById(b.dataset.fin), rid = f.kind === "wall" ? paintRoom : null;
+      await post(`/api/projects/${pid}/finishes`, { finish_id: f.id, tone: b.dataset.tone, ...(rid ? { room_id: rid } : {}) });
+      const name = rid && ROOMS.rooms.find((r) => r.room_id === rid)?.name;
+      toast(f.kind !== "wall" ? "바닥 색을 바꿨어요" : name ? `${name} 벽지 색을 바꿨어요` : many ? "집 전체 벽지 색을 바꿨어요" : "벽지 색을 바꿨어요");
       await refresh(true);
     })));
+    markPaintRoom();
   }
+  const pickPaintRoom = (rid) => {
+    paintRoom = rid;
+    renderFinishes();
+    const r = ROOMS.rooms.find((q) => q.room_id === rid);
+    if (r) viewer.lookAt([r.polygon.reduce((a, p) => a + p[0], 0) / r.polygon.length, r.polygon.reduce((a, p) => a + p[1], 0) / r.polygon.length]);
+  };
   const AI_EX = ["따뜻한 오크 마루에 회벽 느낌", "대리석 바닥에 호텔처럼 차분하게", "밝은 화이트 미니멀", "린넨 느낌 벽에 그린 포인트", "어둡고 시크한 모던"];
 
   // ---- LG 봇: 구석의 도우미. 누르면 말로 꾸미기 대화창 ----
@@ -3179,11 +3212,12 @@ export async function customer(pid) {
     const seen = editSeq;
     const v = (await api(`/api/projects/${pid}/version`)).version;
     if (!force && v === version) return;
-    const got = await Promise.all([api(`/api/projects/${pid}`), api(`/api/projects/${pid}/room`), api(`/api/projects/${pid}/zones`)]);
+    const got = await Promise.all([api(`/api/projects/${pid}`), api(`/api/projects/${pid}/room`), api(`/api/projects/${pid}/zones`),
+      api(`/api/projects/${pid}/rooms`).catch(() => ({ rooms: [], sides: {} }))]);
     if (seen !== editSeq) return; // 저장이 끝나면 다시 읽는다
     if (!studio.isConnected) return; // 화면을 떠난 뒤 늦게 온 응답은 그리지 않는다
     version = v;
-    [project, room, zones] = got;
+    [project, room, zones, ROOMS] = got;
     if (selPl && !project.scene_state.placements.some((q) => q.placement_id === selPl)) selPl = null;
     const n = project.scene_state.placements.length;
     document.getElementById("sub").textContent = n ? `놓은 제품 ${n}개` : "제품을 골라 우리 집에 놓아 보세요";
@@ -3200,7 +3234,7 @@ export async function customer(pid) {
     floorplanBox(document.getElementById("fpBox"), pid, project, () => refresh(true));
     renderMeasured();
     // glb(벽·가구·색)는 바뀌었을 때만 다시 받는다. 놓은 제품은 화면에서 직접 그린다.
-    const sceneKey = JSON.stringify([project.scene_state.materials, project.scene_state.finish, project.scene_state.finish_ids, FIN.length, project.scene_state.hidden_objects, project.scene_state.hidden_walls, project.scene_state.hidden_openings, project.scene_state.object_colors, project.scene_state.object_part_colors, project.scene_state.object_poses, room.walls.map((w) => w.measured)]);
+    const sceneKey = JSON.stringify([project.scene_state.materials, project.scene_state.finish, project.scene_state.finish_ids, project.scene_state.room_finishes, ROOMS.sides, FIN.length, project.scene_state.hidden_objects, project.scene_state.hidden_walls, project.scene_state.hidden_openings, project.scene_state.object_colors, project.scene_state.object_part_colors, project.scene_state.object_poses, room.walls.map((w) => w.measured)]);
     thumbSoon();
     if (sceneKey !== lastSceneKey) { lastSceneKey = sceneKey; viewer.setObjects(room.objects, project.scene_state.object_colors, project.scene_state.object_part_colors); viewer.setFinishes(finishSet()); viewer.load(apiUrl(`/api/projects/${pid}/files/scene.glb`)); }
     document.getElementById("hud").textContent = `빈 곳 끌기 회전 · 휠 확대 · 휠 누르고 끌기 이동 · 누르면 집어 들기 · WASD 카메라 · ${project.scene.engine === "blender" ? "Blender 장면" : "스캔 치수 장면"}`;

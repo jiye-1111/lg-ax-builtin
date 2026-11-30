@@ -24,7 +24,7 @@ import { toast } from "./core.js";
 import { WALK_SPEED, pathLength, poseAt, smoothPath, tourClock } from "./walker.js";
 import { makeWifiLayer } from "./wifi/heat3d.js";
 import { buildCabinet, leafMesh, cabOf } from "./cabinet3d.js";
-import { dressRoom, furnish, shadowShell, cutWalls, furnitureTemplate, fitFurniture, tintFurniture, glassLook, WIDE_DOOR_M, WIDE_WINDOW_M } from "./room3d.js";
+import { dressRoom, furnish, shadowShell, cutWalls, outlineGeometry, furnitureTemplate, fitFurniture, tintFurniture, glassLook, WIDE_DOOR_M, WIDE_WINDOW_M } from "./room3d.js";
 
 const VERDICT_HEX = { fit: 0x1e7a4f, conditional: 0x1e7a4f, no_fit: 0xb3261e, unknown: 0x5b6370 };
 // 고른 것도 판정 색 그대로 (빨강 = 안 들어감으로 읽히므로 선택·필요 공간에 LG 레드를 쓰지 않는다)
@@ -197,7 +197,7 @@ export function makeViewer(el, handlers = {}) {
     baseHide();
     scene.traverse((o) => {
       if (!o.isMesh || !o.visible) return;
-      const m = o.material;
+      const m = [].concat(o.material)[0];
       if (!m || m.visible === false || m.colorWrite === false || (m.transparent && (m.opacity < 0.6 || m.depthWrite === false))) o.visible = false;
     });
   };
@@ -391,9 +391,11 @@ export function makeViewer(el, handlers = {}) {
       w.getWorldPosition(tmp);
       const front = tmp.sub(center).setY(0).normalize().dot(toCam) > 0.35;
       const base = w.userData.baseOpacity ?? 1;
-      w.material.opacity = front ? 0.12 * base : base;
-      w.material.transparent = front || base < 1;
-      w.material.depthWrite = !front && base === 1;
+      for (const m of [].concat(w.material)) { // 방마다 벽지가 다르면 벽 한 장에 재질이 둘
+        m.opacity = front ? 0.12 * base : base;
+        m.transparent = front || base < 1;
+        m.depthWrite = !front && base === 1;
+      }
     }
   };
   const resize = () => {
@@ -503,9 +505,7 @@ export function makeViewer(el, handlers = {}) {
   const solidWalls = () => {
     for (const w of walls) {
       const base = w.userData.baseOpacity ?? 1;
-      w.material.opacity = base;
-      w.material.transparent = base < 1;
-      w.material.depthWrite = base === 1;
+      for (const m of [].concat(w.material)) Object.assign(m, { opacity: base, transparent: base < 1, depthWrite: base === 1 });
     }
   };
 
@@ -616,11 +616,13 @@ export function makeViewer(el, handlers = {}) {
   const applyEnv = (k) => {
     let n = 0;
     scene.traverse((o) => {
-      const m = o.isMesh && o.material;
-      if (!m || m.envMapIntensity === undefined) return;
-      n++;
-      if (m.userData.baseEnv === undefined) m.userData.baseEnv = m.envMapIntensity;
-      m.envMapIntensity = m.userData.baseEnv * k;
+      if (!o.isMesh || !o.material) return;
+      for (const m of [].concat(o.material)) {
+        if (m.envMapIntensity === undefined) continue;
+        n++;
+        if (m.userData.baseEnv === undefined) m.userData.baseEnv = m.envMapIntensity;
+        m.envMapIntensity = m.userData.baseEnv * k;
+      }
     });
     envApplied = k; envCount = n;
   };
@@ -1062,6 +1064,12 @@ export function makeViewer(el, handlers = {}) {
   tapeG.visible = false;
   scene.add(tapeG);
   const tapeMat = new THREE.MeshBasicMaterial({ color: "#1f1f1f", depthTest: false, transparent: true });
+  // 벽지 칠할 방: 바닥에 옅게 깔고 테두리를 긋는다 (가구에 가려도 보인다)
+  const roomMark = new THREE.Group();
+  roomMark.visible = false;
+  scene.add(roomMark);
+  const markFill = new THREE.MeshBasicMaterial({ color: "#A50034", transparent: true, opacity: 0.07, depthWrite: false });
+  const markLine = new THREE.LineBasicMaterial({ color: "#A50034", transparent: true, opacity: 0.85, depthTest: false });
   let carveKey = null, carveHid = [];
   const setCarve = (c) => {
     const key = c ? JSON.stringify(c) : null;
@@ -1803,8 +1811,12 @@ export function makeViewer(el, handlers = {}) {
       dom.style.cursor = on ? "crosshair" : "";
       model?.traverse((o) => {
         if (!o.isMesh || o.userData?.kind !== "wall") return;
-        if (on && tint && !o.userData.pickMat) { o.userData.pickMat = o.material; o.material = o.material.clone(); o.material.emissive?.set("#A50034"); o.material.emissiveIntensity = 0.18; }
-        if (!on && o.userData.pickMat) { o.material.dispose(); o.material = o.userData.pickMat; delete o.userData.pickMat; }
+        if (on && tint && !o.userData.pickMat) {
+          o.userData.pickMat = o.material;
+          o.material = [].concat(o.material).map((m) => { const c = m.clone(); c.emissive?.set("#A50034"); c.emissiveIntensity = 0.18; return c; });
+          if (o.material.length === 1) o.material = o.material[0];
+        }
+        if (!on && o.userData.pickMat) { [].concat(o.material).forEach((m) => m.dispose()); o.material = o.userData.pickMat; delete o.userData.pickMat; }
       });
     },
     /** 벽 발치에 줄자 선을 긋는다. seg = {start: [x, z], end: [x, z]}, 없으면 지운다 */
@@ -1821,6 +1833,32 @@ export function makeViewer(el, handlers = {}) {
       tapeG.rotation.y = -Math.atan2(bz - az, bx - ax);
     },
     tapeShown: () => tapeG.visible,
+    /** 방 테두리 표시. poly = [[x, z], ...] (평면 좌표), 없으면 지운다 */
+    markRoom(poly) {
+      roomMark.children.forEach((c) => c.geometry.dispose());
+      roomMark.clear();
+      roomMark.visible = !!poly?.length;
+      if (!roomMark.visible) return;
+      const fill = new THREE.Mesh(outlineGeometry(poly), markFill);
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.004;
+      fill.renderOrder = 40;
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(poly.map(([x, z]) => new THREE.Vector3(x, 0.01, z))), markLine);
+      line.renderOrder = 50;
+      [fill, line].forEach((m) => { m.raycast = () => {}; roomMark.add(m); });
+    },
+    /** 누른 자리가 어느 방인지 볼 평면 점 [x, z]. 벽 면을 눌렀으면 그 면 앞(면이 보는 방), 아니면 바닥 */
+    roomPointAt(e) {
+      setNdc(e);
+      const ws = [];
+      model?.traverse((o) => { if (o.isMesh && o.userData?.kind === "wall" && o.visible && ([].concat(o.material)[0].opacity ?? 1) > 0.5) ws.push(o); });
+      const h = ray.intersectObjects(ws, false)[0], f = ray.ray.intersectPlane(floor, new THREE.Vector3());
+      if (h?.face && (!f || h.distance < ray.ray.origin.distanceTo(f))) {
+        const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        return [h.point.x + n.x * 0.25, h.point.z + n.z * 0.25];
+      }
+      return f ? [f.x, f.z] : null;
+    },
     lookAt([x, z]) {
       if (walk || !Number.isFinite(x) || !Number.isFinite(z)) return;
       const target = new THREE.Vector3(x, 0.8, z);

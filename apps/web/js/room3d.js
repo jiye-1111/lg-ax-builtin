@@ -246,6 +246,29 @@ function piecesGeometry(pieces, L, H) {
   return g;
 }
 
+/** 방마다 벽지가 다른 벽: 창·문 구멍을 낸 조각을 방 경계에서 한 번 더 잘라, 면마다 그 구간 방의 재질 번호로 묶는다.
+ *  userData.paint = [[u0, u1, 앞면(+z) 재질, 뒷면(-z) 재질]] (벽 가운데 기준 m). 옆·윗면은 앞면 재질 */
+export function paintWall(w) {
+  const parts = w.userData.paint;
+  if (!parts) return;
+  const L = w.scale.x, H = w.scale.y, pieces = [];
+  for (const p of wallPieces(L, H, w.userData.holes || [])) {
+    for (const [a, b] of parts) { const u0 = Math.max(p[0], a), u1 = Math.min(p[1], b); if (u1 - u0 > 1e-4) pieces.push([u0, u1, p[2], p[3]]); }
+  }
+  const geo = piecesGeometry(pieces, L, H), pos = geo.attributes.position, nor = geo.attributes.normal, tri = [];
+  for (let t = 0; t < pos.count; t += 3) {
+    const u = ((pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3) * L;
+    const c = parts.find(([a, b]) => u >= a - 1e-4 && u <= b + 1e-4) || parts[0];
+    tri.push([nor.getZ(t) < -0.5 ? c[3] : c[2], t]);
+  }
+  tri.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  geo.setIndex(tri.flatMap(([, t]) => [t, t + 1, t + 2]));
+  tri.forEach(([m], i) => { const g = geo.groups.at(-1); if (g?.materialIndex === m) g.count += 3; else geo.addGroup(i * 3, 3, m); });
+  if (w.geometry !== w.userData.solid) w.geometry.dispose();
+  w.userData.solid ??= w.geometry;
+  w.geometry = geo;
+}
+
 /** 벽 기준으로 본 창 자리들. spots: [{x, y, z, w, h}] 창 가운데와 크기 (m) */
 function holesOn(w, spots, inv, p) {
   const L = w.scale.x, T = w.scale.z, holes = [];
@@ -383,6 +406,7 @@ export function cutWalls(model, extra = []) {
     if (w.geometry !== w.userData.solid) w.geometry.dispose();
     w.userData.holeKey = key;
     w.geometry = holes.length ? piecesGeometry(wallPieces(w.scale.x, w.scale.y, holes), w.scale.x, w.scale.y) : w.userData.solid;
+    paintWall(w); // 방마다 벽지가 다르면 방 경계에서도 자른다
   });
   model.add(outside);
 }
@@ -450,7 +474,8 @@ export function outlineGeometry(outline) {
 }
 
 /** 바닥 마루, 벽 걸레받이, 창 유리·창틀, 문 나무·문틀. 반환: 컷어웨이(앞쪽 벽 흐리게)에 넣을 메시들
- *  finishes = { wall?: 마감재, floor?: 마감재 } (data/finishes의 항목)
+ *  finishes = { wall?: 마감재, floor?: 마감재, rooms?: {room_id: {finish, tone}}, sides?: {wall_id: {left, right}} }
+ *  (마감재 = data/finishes의 항목. rooms·sides는 방마다 칠한 벽지: GET /rooms)
  *  문·창 모델은 늦게 온다: 오면 later(메시들)로 알려 준다 (컷어웨이에 넣게) */
 export function dressRoom(model, finishes = {}, isCurrent = () => true, later = () => {}) {
   const extra = [], add = [], openings = [];
@@ -477,12 +502,28 @@ export function dressRoom(model, finishes = {}, isCurrent = () => true, later = 
       o.material.visible = false;
       add.push(floor);
     } else if (kind === "wall") {
-      if (finishes.wall) {
-        const old = o.material;
-        o.material = finishMaterial(finishes.wall, old.color, s.x, s.y,
-          { transparent: old.transparent, opacity: old.opacity, depthWrite: old.depthWrite });
+      const old = o.material, keep = { transparent: old.transparent, opacity: old.opacity, depthWrite: old.depthWrite };
+      // 방마다 벽지: 벽 면을 방 경계에서 잘라 구간마다 그 방 벽지를 바른다 (앞면 +z = 벽 start→end의 왼쪽)
+      const whole = finishes.wall ? { finish: finishes.wall, tone: old.color } : null;
+      const look = (rid) => (rid && finishes.rooms?.[rid]) || whole;
+      const key = (f) => (f ? `${f.finish.id}|${new THREE.Color(f.tone).getHexString()}` : "");
+      const side = finishes.rooms ? finishes.sides?.[o.name] : null;
+      const at = (segs, t) => (Array.isArray(segs) ? segs : []).find(([a, b]) => t >= a - 1e-6 && t <= b + 1e-6)?.[2];
+      const ts = [...new Set([0, 1, ...[...(side?.left || []), ...(side?.right || [])].flatMap(([a, b]) => [a, b])])].sort((x, y) => x - y);
+      const cuts = ts.slice(1).map((t1, i) => {
+        const t0 = ts[i], m = (t0 + t1) / 2, l = at(side?.left, m), r = at(side?.right, m);
+        return [t0, t1, look(l || r), look(r || l)]; // 집 밖을 보는 면은 안쪽 면과 같게
+      }).filter(([t0, t1]) => t1 - t0 > 1e-4);
+      const looks = [], idx = (f) => { const k = key(f); let i = looks.findIndex((x) => key(x) === k); if (i < 0) { looks.push(f); i = looks.length - 1; } return i; };
+      const parts = cuts.map(([t0, t1, l, r]) => [(t0 - 0.5) * s.x, (t1 - 0.5) * s.x, idx(l), idx(r)]);
+      const make = (f) => (f ? finishMaterial(f.finish, f.tone, s.x, s.y, keep) : Object.assign(old.clone(), { roughness: 0.92 }));
+      if (looks.length <= 1) { if (looks[0]) { o.material = make(looks[0]); old.dispose(); } else Object.assign(old, { roughness: 0.92 }); }
+      else {
+        o.material = looks.map(make);
+        o.userData.paint = parts;
+        paintWall(o);
         old.dispose();
-      } else Object.assign(o.material, { roughness: 0.92 });
+      }
       const bb = worldBox(o, 1, 1, 1, trim.clone(), o.position.y - s.y / 2 + BASEBOARD_H / 2);
       o.userData.baseboard = bb;
       fitBaseboard(o);
