@@ -66,7 +66,6 @@ const postj = (p, body) => j(p, { method: "POST", headers: { "content-type": "ap
   check("3D 화면 비율 그대로 찍는다", fr.length === 4 && Math.abs(((fr[2] - fr[0]) * 1536) / ((fr[3] - fr[1]) * 1024) - vw) < 0.03, `${JSON.stringify(fr)} vs ${vw.toFixed(3)}`);
   check("자리는 0~1 상자", (sent?.objects || []).every((o) => o.box.length === 4 && o.box.every((v) => v >= 0 && v <= 1) && o.box[2] > o.box[0]));
   if (sent?.image) {
-    fs.writeFileSync(path.join(OUT, "sent-objects.json"), JSON.stringify(sent.objects, null, 1));
     fs.writeFileSync(path.join(OUT, "sent-view.png"), Buffer.from(sent.image.split(",")[1], "base64"));
     // 히트맵(초록·노랑)이 빠졌는지: 보낸 그림에서 채도 높은 초록·노랑 픽셀 비율
     const ratio = await page.evaluate(async (url) => {
