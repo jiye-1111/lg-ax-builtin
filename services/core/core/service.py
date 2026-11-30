@@ -724,6 +724,8 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         hidden = set(p["scene_state"].get("hidden_objects") or [])
         things = [(o.category, (o.position[0], o.position[2])) for o in room.objects if o.object_id not in hidden]
         for x in p["scene_state"].get("placements") or []:
+            if is_decor(x.get("sku")):  # 꾸미기 가구·맞춤장은 카탈로그에 없다 (방 이름은 LG 가전과 스캔 가구로)
+                continue
             prod = self.catalog.get(x.get("sku"))
             if prod and x.get("center_xz"):
                 things.append((prod.category, tuple(x["center_xz"])))
