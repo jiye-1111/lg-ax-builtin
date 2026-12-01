@@ -491,32 +491,23 @@ export function makeViewer(el, handlers = {}) {
     cam.quaternion.setFromEuler(euler);
     if (g.s >= g.len && Math.abs(off) < 0.03 && Math.abs(g.pitch - euler.x) < 0.03) { walk.glide = null; g.done?.(); }
   };
-  const LOOK_TAU = 0.045, DOOR_NEAR_M = 1.7, DOOR_TAU = 0.16; // 끌어서 둘러볼 때 따라오는 시간(초), 문이 열리는 거리와 시간
-  // 방 사이 문: 가까이 가면 걸어가는 쪽으로 열리고, 지나가면 닫힌다
-  const swingDoors = (dt) => {
-    let moving = false;
-    const k = 1 - Math.exp(-dt / DOOR_TAU);
-    for (const m of doorLeaves) {
-      const L = m.userData.leaf;
-      if (!m.parent) continue;
-      const dx = cam.position.x - L.c[0], dz = cam.position.z - L.c[1];
-      const near = !!walk && L.pass && Math.hypot(dx, dz) < DOOR_NEAR_M;
-      if (near && Math.abs(L.ang) < 0.02) L.side = dx * L.n[0] + dz * L.n[1] >= 0 ? -1 : 1; // 내가 선 쪽 반대로 연다
-      const want = near ? L.side * DOOR_OPEN_RAD : 0;
-      if (Math.abs(want - L.ang) < 1e-3) { if (L.ang !== want) { L.ang = want; moving = true; } else continue; }
-      else { L.ang += (want - L.ang) * k; moving = true; }
-      m.quaternion.copy(L.q).multiply(_doorQ.setFromAxisAngle(_up, -L.ang));
+  const LOOK_TAU = 0.045; // 끌어서 둘러볼 때 화면이 따라오는 시간(초)
+  // 걸어 보기에서 방문 가까이 가면 문이 스르르 열리고, 멀어지면 닫힌다 (문짝 자리는 walk.js doorLeaves와 같다)
+  const DOOR_NEAR_M = 1.8, DOOR_FAR_M = 2.6, DOOR_SWING_S = 0.25;
+  let doorsBusy = false; // 문짝이 움직이는 중: 그림자도 같이 다시 그린다
+  const swingDoors = (dt, on) => {
+    doorsBusy = false;
+    for (const d of model?.userData.doors || []) {
+      const far = Math.hypot(cam.position.x - d.mid[0], cam.position.z - d.mid[1]);
+      d.want = !on ? 0 : far < DOOR_NEAR_M ? 1 : far > DOOR_FAR_M ? 0 : d.want ?? 0;
+      if (dt != null && Math.abs(d.want - d.open) < 1e-3) { if (d.open === d.want) continue; d.open = d.want; }
+      else d.open += (d.want - d.open) * (dt == null ? 1 : Math.min(1, dt / DOOR_SWING_S));
+      d.pivot.rotation.y = (-Math.PI / 2) * d.open;
+      doorsBusy = true;
     }
-    return moving;
-  };
-  const _doorQ = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
-  let doorLeaves = [], doorsBusy = false;
-  const markDoors = () => { // 지나다닐 수 있는 문만 열린다 (현관문은 닫아 둔다)
-    const pass = walk?.world.doors || [];
-    for (const m of doorLeaves) m.userData.leaf.pass = pass.some((c) => Math.hypot(c[0] - m.userData.leaf.c[0], c[1] - m.userData.leaf.c[1]) < 0.4);
   };
   const walkTick = (dt) => {
-    doorsBusy = swingDoors(dt);
+    swingDoors(dt, true);
     if (walk.glide) { walk.vel = [0, 0]; walk.lookPend = [0, 0]; glideTick(dt); return; }
     euler.setFromQuaternion(cam.quaternion);
     const k = walk.keys;
@@ -1098,6 +1089,8 @@ export function makeViewer(el, handlers = {}) {
     const targets = [...products.children];
     if (routerG.visible) targets.push(routerG);
     if (model) model.traverse((o) => { if (o.isMesh && o.userData?.kind === "object" && o.visible) targets.push(o); });
+    // 스캔한 문·창도 눌러서 고른다 (폭 바꾸기). 원래 상자는 안 보이지만 고르는 데 쓴다
+    if (model && !wallPick) model.traverse((o) => { if (o.isMesh && o.visible && !o.userData.shared && (o.userData?.kind === "door" || o.userData?.kind === "window")) targets.push(o); });
     if (wallPick && model) {
       // 벽 철거 고르기: 벽만 맞힌다
       const walls = [];
@@ -1109,6 +1102,7 @@ export function makeViewer(el, handlers = {}) {
     const hit = ray.intersectObjects(targets, true).find((h) => h.object.visible && h.object.isMesh);
     if (!hit) return null;
     let o = hit.object;
+    if (o.userData?.kind === "door" || o.userData?.kind === "window") return { type: "opening", id: o.name };
     while (o && !o.userData?.placementId && o.userData?.kind !== "object" && !o.userData?.router) o = o.parent;
     if (!o) return null;
     if (o.userData.router) return { type: "router", id: "router" };
@@ -1482,7 +1476,7 @@ export function makeViewer(el, handlers = {}) {
         if (model) scene.remove(model);
         if (held?.kind === "object") { held = null; if (grid) grid.visible = false; } // 들고 있던 가구는 새 방으로 바뀜
         model = g.scene;
-        walls = []; doorLeaves = [];
+        walls = [];
         model.traverse((o) => {
           if (o.isMesh) o.material = o.material.clone();
           const kind = o.userData?.kind ?? o.parent?.userData?.kind;
@@ -1500,8 +1494,6 @@ export function makeViewer(el, handlers = {}) {
         walls.push(...dressRoom(model, finishSet, () => alive && model === mine, (made) => {
           walls = walls.filter((w) => !w.userData.gone);
           walls.push(...made);
-          doorLeaves = doorLeaves.filter((m) => m.parent).concat(made.filter((m) => m.userData.leaf));
-          markDoors();
           roomEnvDirty = true; warmNeeded = true;
         }));
         furnish(model, () => alive && model === mine, (id) => objectCats[id], (id) => objectColors[id], (id) => objectPartColors[id]);
@@ -2078,11 +2070,9 @@ export function makeViewer(el, handlers = {}) {
         cam.position.set(s[0], EYE_H, s[1]);
         cam.quaternion.setFromEuler(new THREE.Euler(-0.08, bestYaw, 0, "YXZ"));
         walkHud.hidden = false;
-        markDoors();
         warmNeeded = true;
       } else if (world && walk) {
         walk.world = world; // 제품을 옮기거나 가구를 치웠을 때
-        markDoors();
         if (isBlocked([cam.position.x, cam.position.z], world)) {
           const s = spawnPoint(world);
           cam.position.set(s[0], EYE_H, s[1]);
@@ -2090,8 +2080,8 @@ export function makeViewer(el, handlers = {}) {
       } else if (!world && walk) {
         const sv = walk.saved;
         walk = null;
-        markDoors();
-        for (const m of doorLeaves) { m.userData.leaf.ang = 0; m.quaternion.copy(m.userData.leaf.q); } // 걷기를 끝내면 문은 닫아 둔다
+        swingDoors(null, false); // 나오면 문은 다시 닫아 둔다 (위에서 보기·실사는 닫힌 문)
+        doorsBusy = false;
         renderer.shadowMap.needsUpdate = true;
         look = null;
         if (plc.isLocked) plc.unlock();

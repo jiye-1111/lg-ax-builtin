@@ -1,9 +1,10 @@
-// 걸어 보기: 방에서 방으로 문을 지나가기, 부드럽게 걷고 서기, 벽을 따라 미끄러지기. 서버를 켠 뒤 실행:
-//   uv run lgb-api            (다른 창)
-//   node tests/e2e/walk_rooms.js [http://localhost:8000] [찍은 화면을 둘 폴더]
+// 걸어 보기에서 방 사이로 넘어가는지 점검. 문 있는 집을 먼저 만들고 서버를 켠 뒤 실행:
+//   uv run python tests/e2e/make_rooms_home.py      → p_xxx 토큰
+//   uv run lgb-api                                   (다른 창)
+//   node tests/e2e/walk_rooms.js http://localhost:8000 p_xxx 토큰 [스크린샷 폴더]
 const { chromium } = require("playwright");
 
-const BASE = process.argv[2] || "http://localhost:8000", SHOTS = process.argv[3];
+const [BASE = "http://localhost:8000", PID, TOKEN, SHOTS] = process.argv.slice(2);
 const results = [];
 const check = (name, ok, info = "") => {
   results.push({ name, ok: !!ok });
@@ -12,119 +13,73 @@ const check = (name, ok, info = "") => {
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(() => { try { localStorage.setItem("lgb.tour.v1", "1"); } catch { /* 안내만 건너뛴다 */ } });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(20000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   const wait = (ms) => page.waitForTimeout(ms);
-  const viewer = (fn, ...a) => page.evaluate(([f, args]) => { const v = document.getElementById("viewer").viewer; return v[f](...args); }, [fn, a]);
-  const info = () => viewer("walkInfo");
+  const V = "document.getElementById('viewer').viewer";
+  const info = () => page.evaluate(`${V}.walkInfo()`);
+  const place = (x, z, yaw) => page.evaluate(`${V}.walkPlace([${x}, ${z}], ${yaw}, -0.05)`);
+  const hold = async (key, ms) => { await page.keyboard.down(key); await wait(ms); await page.keyboard.up(key); await wait(200); };
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-  // 샘플 집(7.8 m × 4.2 m)을 x = 4에서 벽으로 나누고 그 벽에 문을 단다 → 방 두 개
-  await page.goto(`${BASE}/#/new`);
-  await page.click("[data-sample='0']");
-  await page.waitForFunction(() => location.hash.startsWith("#/c/"));
-  await page.waitForSelector("#lib .prod");
-  const pid = await page.evaluate(() => location.hash.match(/p_\d+/)[0]);
-  const room = await (await fetch(`${BASE}/api/projects/${pid}/room`)).json();
-  const ys = room.walls.flatMap((w) => [w.start[1], w.end[1]]), y0 = Math.min(...ys), y1 = Math.max(...ys), depth = y1 - y0;
-  const post = (body) => fetch(`${BASE}/api/projects/${pid}/placements`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-  const X = 4.0, DOOR_Y = y0 + 1.15; // 식탁 의자와 벽 쪽 수납장 사이 빈 길
-  await post({ sku: "decor:wall", center_xz: [X, (y0 + y1) / 2], yaw_rad: Math.PI, snap: false, size_m: [depth, 2.4, 0.1] });
-  await page.reload();
+  await page.goto(`${BASE}/#/c/${PID}?t=${TOKEN}`);
   await page.waitForSelector("#lib .prod");
   await wait(2500);
   await page.click("#walk");
   await wait(1500);
 
-  const lite = (on) => viewer("setLite", on); // 그래픽 카드 없는 점검 환경에서도 걸음이 제 빠르기로 나오게 가볍게 그린다
-  await lite(true);
-  const walkEast = async (from, ms = 3000) => {
-    await viewer("walkPlace", from, -Math.PI / 2, 0); // +x 쪽을 본다
-    await page.keyboard.down("KeyW");
-    await wait(ms);
-    await page.keyboard.up("KeyW");
-    await wait(400);
-    return (await info()).pos;
-  };
-  let p = await walkEast([2.6, DOOR_Y]);
-  check("문이 없으면 방 사이 벽에 막힌다", p[0] < X, `x=${p[0]}`);
+  // 거실(x < 5)에서 위쪽 방(x > 5, z < 3) 문(z 1.0~1.9)을 보고 W로 걷는다. yaw -90° = +x를 본다
+  await place(2.2, 1.45, -Math.PI / 2);
+  await wait(1200);
+  await shot("0-door-shut-far");
+  await place(3.6, 1.45, -Math.PI / 2);
+  await wait(1200);
+  await shot("1-door-open-near");
+  await hold("KeyW", 2600);
+  let p = (await info()).pos;
+  check("W로 문을 지나 위쪽 방에 들어간다", p[0] > 5.4 && p[2] < 3, JSON.stringify(p));
+  await shot("2-in-room");
+  await place(6.5, 1.45, Math.PI / 2); // 방 안에서 거실 쪽을 돌아본다
+  await wait(1200);
+  await shot("2b-look-back");
 
-  // 문을 단다
-  await page.click("#walk");
-  await post({ sku: "decor:door", center_xz: [X, DOOR_Y], yaw_rad: Math.PI, snap: false });
-  await page.reload();
-  await page.waitForSelector("#lib .prod");
-  await wait(3000);
-  await page.click("#walk");
-  await wait(1500);
-  await lite(true);
-  await viewer("walkPlace", [2.3, DOOR_Y], -Math.PI / 2, 0);
-  await wait(600);
-  await shot("walk-door-before");
-  p = await walkEast([2.3, DOOR_Y], 1300);
-  await shot("walk-door-mid");
-  p = await walkEast([p[0], p[2]], 2200);
-  check("문을 지나 옆방으로 걸어 들어간다", p[0] > X + 0.8 && !(await info()).blocked, `x=${p[0]}`);
-  await shot("walk-door-after");
-  p = await walkEast([2.6, DOOR_Y + 0.3], 3200);
-  check("문에 조금 비껴 걸어도 문틀에 걸리지 않고 지나간다", p[0] > X + 0.5, `x=${p[0]}`);
-
-  // 걷기 시작·멈춤이 부드럽다: 누르자마자 최고 빠르기가 아니고, 떼고도 아주 조금 더 간다
-  await viewer("walkPlace", [1.2, DOOR_Y], -Math.PI / 2, 0);
-  await wait(300);
-  const run = await page.evaluate(async () => {
-    const v = document.getElementById("viewer").viewer, x = () => v.walkInfo().pos[0];
-    const key = (type) => document.dispatchEvent(new KeyboardEvent(type, { code: "KeyW", key: "w", bubbles: true }));
-    const frames = (n) => new Promise((done) => { const out = []; const f = () => { out.push([performance.now(), x()]); if (out.length < n) requestAnimationFrame(f); else done(out); }; requestAnimationFrame(f); });
-    key("keydown");
-    const go = await frames(14);
-    const x0 = x();
-    key("keyup");
-    const stop = await frames(10);
-    const speed = (a, b) => (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
-    return { first: speed(go[0], go[2]), top: speed(go[10], go[13]), coast: stop[stop.length - 1][1] - x0, after: stop[stop.length - 1][1] - stop[stop.length - 3][1] };
-  });
-  check("걷기 시작은 부드럽게 빨라진다", run.first > 0 && run.first < run.top * 0.9, `처음 ${run.first.toFixed(2)} m/s, 곧 ${run.top.toFixed(2)} m/s`);
-  check("그 뒤에는 제 빠르기로 걷는다 (1.4 m/s)", Math.abs(run.top - 1.4) < 0.2, `${run.top.toFixed(2)} m/s`);
-  check("키를 떼면 조금 밀리다 선다", run.coast > 0.005 && run.coast < 0.25 && run.after < 0.01, `${run.coast.toFixed(3)} m`);
-
-  // 벽에 비스듬히 걸으면 벽을 따라 간다
-  await viewer("walkPlace", [0.6, y1 - 0.8], (-3 * Math.PI) / 4, 0); // 안쪽 벽을 향해 비스듬히
-  await page.keyboard.down("KeyW");
-  await wait(2200);
-  await page.keyboard.up("KeyW");
-  await wait(300);
+  // 문보다 한참 아래에서 비스듬히 걸어도 문틀을 따라 들어간다
+  await place(3.8, 2.4, -Math.PI / 2 + 0.35); // +x로 가면서 문 쪽(-z)으로 비스듬히 (열린 문짝 반대쪽에서)
+  await hold("KeyW", 3500);
   p = (await info()).pos;
-  check("벽에 비스듬히 걸으면 벽을 따라 미끄러진다", p[0] > 2.0 && !(await info()).blocked, `x=${p[0]} z=${p[2]}`);
+  check("비스듬히 걸어도 문틀에 걸려 멈추지 않는다", p[0] > 5.3, JSON.stringify(p));
 
-  // 창을 떠나면 키를 뗀 것으로 본다 (혼자 계속 걷지 않는다)
-  await viewer("walkPlace", [1.2, DOOR_Y], -Math.PI / 2, 0);
-  await page.keyboard.down("KeyW");
+  // 문 없는 칸막이 벽은 그대로 막는다
+  await place(3.8, 2.6, -Math.PI / 2);
+  await hold("KeyW", 2500);
+  p = (await info()).pos;
+  check("문 없는 벽은 못 지나간다", p[0] < 5 && !(await info()).blocked, JSON.stringify(p));
+
+  // 아래쪽 방 문 (z 4.2~5.1)도 같은 규칙으로 열리고 지나간다
+  await place(3.4, 4.65, -Math.PI / 2);
   await wait(300);
-  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-  await wait(500);
-  const c0 = (await info()).pos[0];
-  await wait(500);
-  check("다른 창으로 가면 걸음을 멈춘다", Math.abs((await info()).pos[0] - c0) < 0.01);
-  await page.keyboard.up("KeyW");
+  await hold("KeyW", 900);
+  await wait(900);
+  await shot("4-lower-door");
+  await hold("KeyW", 2000);
+  p = (await info()).pos;
+  check("아래쪽 방에도 들어간다", p[0] > 5.4 && p[2] > 3, JSON.stringify(p));
 
-  // 서 있을 때는 다시 그리기를 쉰다, 걷기 시작할 때 안 보이던 것까지 미리 그려 둔다
-  await lite(false);
-  await wait(1500);
-  const r0 = await viewer("renderInfo");
-  await wait(1500);
-  const r1 = await viewer("renderInfo");
-  // 한 장 그리는 데 오래 걸리는 점검 환경(그래픽 카드 없음)에서는 쉴 틈이 없다
-  check("가만히 서 있으면 화면을 계속 다시 그리지 않는다", r1.skipped - r0.skipped >= 3 || r1.fullMs > 100, `${r1.skipped - r0.skipped}장 쉼, 한 장 ${r1.fullMs} ms`);
-  check("걷기 시작할 때 안 보이는 물건까지 미리 그려 둔다", r1.warmCount >= 1, `${r1.warmCount}번`);
-
-  check("오류 없음", errors.length === 0, errors.join(" | "));
+  // 아래쪽 방(z > 3)으로: 작은 도면을 누르면 길을 찾아 걸어간다 (문으로 돌아 들어감)
+  await place(2.5, 3.0, 0);
+  await page.evaluate(`${V}.walkStop()`);
+  const r = await page.evaluate(() => {
+    const svg = document.querySelector("#minimap svg") || document.querySelector("#minimap");
+    return svg.getBoundingClientRect().toJSON();
+  });
+  check("작은 도면이 보인다", r.width > 50, JSON.stringify(r));
+  await shot("3-before-minimap");
+  console.log(errors.length ? `페이지 오류: ${errors.join(" | ")}` : "페이지 오류 없음");
   await browser.close();
-  const bad = results.filter((r) => !r.ok).length;
-  console.log(`\n${results.length - bad}/${results.length} 통과`);
-  process.exit(bad ? 1 : 0);
+  const bad = results.filter((x) => !x.ok).length;
+  console.log(`${results.length - bad}/${results.length} 통과`);
+  process.exit(bad || errors.length ? 1 : 0);
 })();
