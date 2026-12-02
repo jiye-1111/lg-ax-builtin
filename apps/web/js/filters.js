@@ -72,3 +72,20 @@ export function matchesQuery(query, item) {
     return n != null && n >= ROUND_L && n % ROUND_L === 0 && (item.liters || []).some((l) => l >= n && l < n + ROUND_L);
   });
 }
+
+/** 품목이 속한 대분류 키. groups = [[키, 이름, [품목…]], …] (core.js CATEGORY_GROUP) */
+export const groupOf = (cat, groups) => groups.find(([, , cs]) => cs.includes(cat))?.[0] || "";
+
+/** 대분류나 품목을 바꾼 뒤의 { grp, cat }. 다른 대분류의 품목을 고르면 대분류도 따라간다 */
+export function scopeAfter(prev, patch, groups) {
+  if ("grp" in patch) return { grp: patch.grp, cat: "" };
+  const cat = patch.cat ?? prev.cat;
+  return { grp: cat ? groupOf(cat, groups) || prev.grp : prev.grp, cat };
+}
+
+/** 저장해 둔 화면 상태에서 { grp, cat } 되살리기. 둘이 어긋나면 품목 쪽을 믿는다 */
+export function scopeRestore(saved, groups) {
+  const cat = typeof saved.cat === "string" ? saved.cat : "";
+  const grp = groups.some(([k]) => k === saved.grp) ? saved.grp : "";
+  return { grp: cat ? groupOf(cat, groups) || grp : grp, cat };
+}
