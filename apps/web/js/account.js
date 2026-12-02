@@ -1,5 +1,6 @@
 // 계정: 로그인 창(고객·기사), 상단 계정 버튼, 내 집 목록, 기사 관리(관리자), 리모델링 저장 막대(자동·수동 저장)
 import { $app, cleanup, esc, api, post, toast, guard, currentUser, authToken, setAuth, onAuth } from "./core.js";
+import { josa } from "./josa.js";
 
 const ROLE = { customer: "고객", technician: "기사", admin: "관리자" };
 const TECH_STATUS = { pending: "승인 대기", approved: "승인됨", suspended: "이용 중지", rejected: "거절됨" };
@@ -313,7 +314,7 @@ export function mountSaveBar(el, pid, shareToken) {
     dlg.innerHTML = `<form class="saves-in" id="saForm">
       <button type="button" class="auth-x" aria-label="닫기">×</button>
       <h2 id="saH">다른 이름으로 저장</h2>
-      <p class="sub">지금 꾸민 집을 새 저장본으로 남겨요.${opened ? ` ‘${esc(opened.label)}’은 그대로 있어요.` : ""}</p>
+      <p class="sub">지금 꾸민 집을 새 저장본으로 남겨요.${opened ? ` ‘${esc(opened.label)}’${josa(opened.label, "은")} 그대로 있어요.` : ""}</p>
       <div class="row"><input name="label" maxlength="60" required placeholder="예: 화이트 주방 2안" aria-label="저장본 이름" autocomplete="off"><button class="primary">저장</button></div>
     </form>`;
     document.body.append(dlg);
@@ -329,7 +330,7 @@ export function mountSaveBar(el, pid, shareToken) {
       dlg.querySelector("button.primary").disabled = true;
       try {
         const s = await write({ label });
-        toast(`‘${s.label}’로 새로 저장했어요`);
+        toast(`‘${s.label}’${josa(s.label, "으로")} 새로 저장했어요`);
         close();
       } finally { if (dlg.isConnected) dlg.querySelector("button.primary").disabled = false; }
     });
@@ -360,7 +361,7 @@ export function mountSaveBar(el, pid, shareToken) {
     });
     const load = guard(async () => {
       const list = await api(`/api/projects/${pid}/saves`);
-      const undoRow = (s) => `<span>‘${esc(s.label)}’을 지웠어요</span><span class="spacer"></span><button class="small ghost" data-undo="${esc(s.save_id)}">되돌리기</button>`;
+      const undoRow = (s) => `<span>‘${esc(s.label)}’${josa(s.label, "을")} 지웠어요</span><span class="spacer"></span><button class="small ghost" data-undo="${esc(s.save_id)}">되돌리기</button>`;
       dlg.querySelector("#svUl").innerHTML = list.length ? list.map((s) => pending.has(s.save_id)
         ? `<li class="undo">${undoRow(s)}</li>`
         : `
@@ -378,7 +379,7 @@ export function mountSaveBar(el, pid, shareToken) {
         lastAuto = null;
         const picked = list.find((x) => x.save_id === b.dataset.restore);
         if (picked?.kind === "manual") setOpened(picked); // 불러온 저장본이 이제 '저장'으로 덮어쓸 곳
-        toast(`‘${picked?.label || "저장본"}’을 불러왔어요`);
+        toast(`‘${picked?.label || "저장본"}’${josa(picked?.label || "저장본", "을")} 불러왔어요`);
         dlg.close();
         autoSave();
       })));
