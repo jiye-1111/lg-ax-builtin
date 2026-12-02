@@ -47,7 +47,7 @@ const check = (name, ok, info = "") => {
 
   // 필터 순서
   const order = await page.$$eval("#filterBox .fsec h3", (els) => els.map((e) => e.textContent.trim()));
-  check("필터 순서: 설치 방식 → 놓을 공간 → 가격 범위 → 상세 필터", order.join(">") === "설치 방식>놓을 공간>가격 범위>상세 필터", order.join(" > "));
+  check("필터 순서: 설치 방식 → 가격 범위 → 상세 필터 (놓을 공간 질문 없음)", order.join(">") === "설치 방식>가격 범위>상세 필터", order.join(" > "));
 
   const all = await count();
   await page.click('#installSeg [data-install="일반"]');
@@ -66,6 +66,8 @@ const check = (name, ok, info = "") => {
   await wait(300);
   const fridge = await count();
   check("품목 고르기", fridge < kitchen, `${kitchen} → ${fridge}`);
+  const onBg = await page.$eval('#cats [data-cat="refrigerator"]', (el) => getComputedStyle(el).backgroundColor);
+  check("고른 품목은 빨강이 아니라 진한 테두리로", onBg !== "rgb(165, 0, 52)", onBg);
 
   // 가격: 최대값이 카탈로그 실제 가격 범위 안, 직접 넣기
   const maxMan = Number((await page.inputValue("#pHiIn")).replace(/,/g, ""));

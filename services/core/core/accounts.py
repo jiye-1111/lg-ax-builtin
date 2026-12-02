@@ -161,8 +161,13 @@ class Accounts:
             raise Forbidden("관리자 계정은 구글로 로그인할 수 없어요")
         if u["status"] in ("suspended", "rejected"):
             raise Forbidden("이용이 중지된 계정입니다. 관리자에게 문의해 주세요")
-        if u.get("google_sub") != g["sub"]:
+        if u.get("google_sub") and u["google_sub"] != g["sub"]:
+            # 같은 이메일이라도 이미 다른 구글 계정이 연결돼 있으면 바꿔 끼우지 않는다
+            raise AuthError("이 이메일에는 다른 구글 계정이 연결돼 있어요")
+        if not u.get("google_sub"):
             u["google_sub"] = g["sub"]
+            # 남이 이 이메일로 먼저 비밀번호 가입해 뒀을 수 있다: 구글로 주인이 확인되면 그 비밀번호는 끈다
+            u.pop("pw", None)
             self.db.put("gsub", g["sub"], {"user_id": u["user_id"]})
         self.db.put("user", u["user_id"], u)
         return self._issue(u), public(u)

@@ -319,10 +319,12 @@ export function mountSaveBar(el, pid, shareToken) {
   let can = false, lastAuto = null, busy = false, lastAt = null, why = "", failed = false, dirty = false;
   let shown = "";
   let opened = null; // 지금 열어 둔 저장본 {save_id, label}. 저장을 누르면 여기에 덮어쓴다
-  const OPEN_KEY = `lgb.openSave.${pid}`;
+  // 같은 PC를 여럿이 쓰니 사람마다 따로 기억한다
+  const openKey = () => `lgb.openSave.${pid}.${currentUser()?.user_id || ""}`;
+  let saving = false; // 저장을 길게 누르거나 두 번 눌러도 한 번만
   const setOpened = (sv) => {
     opened = sv ? { save_id: sv.save_id, label: sv.label } : null;
-    try { opened ? localStorage.setItem(OPEN_KEY, JSON.stringify(opened)) : localStorage.removeItem(OPEN_KEY); } catch { /* 기억 못 해도 이번 창에선 된다 */ }
+    try { opened ? localStorage.setItem(openKey(), JSON.stringify(opened)) : localStorage.removeItem(openKey()); } catch { /* 기억 못 해도 이번 창에선 된다 */ }
     draw();
   };
   const paint = (html) => { if (html !== shown) { shown = html; el.innerHTML = html; } };
@@ -348,8 +350,9 @@ export function mountSaveBar(el, pid, shareToken) {
       if (auto) { lastAuto = auto.project_version; lastAt = auto.saved_at; }
       const manuals = saves.filter((s) => s.kind === "manual"); // 최근 것이 앞
       let mem = null;
-      try { mem = JSON.parse(localStorage.getItem(OPEN_KEY) || "null"); } catch { /* 없으면 최근 저장본 */ }
-      opened = manuals.find((s) => s.save_id === mem?.save_id) || manuals[0] || null;
+      try { mem = JSON.parse(localStorage.getItem(openKey()) || "null"); } catch { /* 기억이 없으면 열린 저장본도 없다 */ }
+      // 내가 열었던 저장본만 이어서 연다. 기억이 없으면 남이 만든 저장본에 덮어쓰지 않게 새로 저장한다
+      opened = manuals.find((s) => s.save_id === mem?.save_id) || null;
       if (opened) opened = { save_id: opened.save_id, label: opened.label };
       can = true;
     } catch (e) {
@@ -388,14 +391,17 @@ export function mountSaveBar(el, pid, shareToken) {
     } finally { busy = false; draw(); }
   };
   const save = guard(async () => {
-    if (!ready()) return;
-    let s;
-    try { s = await write(opened ? { save_id: opened.save_id } : {}); }
-    catch (e) {
-      if (e.status !== 404) throw e;
-      s = await write({}); // 열어 둔 저장본을 다른 곳에서 지웠으면 새로 만든다
-    }
-    toast(`‘${s.label}’에 저장했어요`);
+    if (saving || !ready()) return;
+    saving = true;
+    try {
+      let s;
+      try { s = await write(opened ? { save_id: opened.save_id } : {}); }
+      catch (e) {
+        if (e.status !== 404) throw e;
+        s = await write({}); // 열어 둔 저장본을 다른 곳에서 지웠으면 새로 만든다
+      }
+      toast(`‘${s.label}’에 저장했어요`);
+    } finally { saving = false; }
   });
   const saveAs = () => {
     if (!ready()) return;
@@ -470,7 +476,7 @@ export function mountSaveBar(el, pid, shareToken) {
         await post(`/api/projects/${pid}/saves/${encodeURIComponent(b.dataset.restore)}/restore`, {});
         lastAuto = null;
         const picked = list.find((x) => x.save_id === b.dataset.restore);
-        if (picked?.kind === "manual") setOpened(picked); // 불러온 저장본이 이제 '저장'으로 덮어쓸 곳
+        setOpened(picked?.kind === "manual" ? picked : null); // 불러온 저장본이 이제 '저장'으로 덮어쓸 곳. 자동 저장본을 불러왔으면 다음 저장은 새로
         toast(`‘${picked?.label || "저장본"}’${josa(picked?.label || "저장본", "을")} 불러왔어요`);
         dlg.close();
         autoSave();
@@ -492,7 +498,12 @@ export function mountSaveBar(el, pid, shareToken) {
     load();
   };
   const onKey = (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); e.shiftKey ? saveAs() : save(); }
+    // 한글 입력 중엔 e.key가 'ㄴ'으로 오므로 자판 자리(e.code)로 본다
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.code !== "KeyS" && e.key.toLowerCase() !== "s")) return;
+    e.preventDefault();
+    // 저장·불러오기 창이 떠 있으면 무시: 지우기를 기다리는 저장본에 덮어쓰거나 쓰던 이름을 날리지 않게
+    if (document.querySelector("dialog.saves[open]")) return;
+    e.shiftKey ? saveAs() : save();
   };
   const onHide = () => { if (document.visibilityState === "hidden") autoSave(true); };
   const onChange = () => { if (can && !busy) { dirty = true; draw(); } }; // 화면에서 무언가 바꾸면 다음 자동 저장 전까지 '저장 안 된 변경'

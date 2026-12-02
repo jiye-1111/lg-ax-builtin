@@ -48,6 +48,8 @@ ASK = "이 도면의 벽, 문, 창을 옮겨 적어 주세요. 치수가 없으�
 GO_ON = "네, 정확하지 않아도 괜찮아요. 복잡하거나 흐린 곳은 보이는 대로 대략 어림하고, 치수가 없으면 문 폭을 900 mm로 잡아서 그대로 옮겨 적어 주세요. 다시 묻지 말고 끝까지 적어 주세요."
 # 이런 말로 손을 놓으면 어림해도 된다고 답하고 한 번 더 받는다. "평면도가 아니다"·"흐리다"는 다시 묻지 않는다
 _SCALE_WORDS = ("치수", "스케일", "축척", "문 폭", "900", "mm", "크기", "가정", "어림", "복잡", "명확", "정확", "어렵", "좌표")
+# 평면도가 아니거나 흐리거나 너무 작다는 말이 같이 있으면 다시 묻지 않는다 (어림해도 된다고 하면 없는 벽을 지어낸다)
+_NOT_PLAN_WORDS = ("아닌", "아니", "사진", "흐려", "흐릿", "흐린", "작아", "해상도", "알아볼 수 없", "볼 수 없")
 
 
 class PlanReadError(Exception):
@@ -154,7 +156,8 @@ def read_plan(data: bytes, content_type: str, filename: str = "floorplan", clien
     except Exception as e:
         log.warning("도면 읽기 실패 (%s): %s", provider, e)
         raise PlanReadError("도면을 읽다가 멈췄어요. 잠시 뒤에 다시 올려 주세요") from e
-    if out is not None and not out.readable and any(w in (out.reason or "") for w in _SCALE_WORDS):
+    why = (out.reason or "") if out is not None else ""
+    if out is not None and not out.readable and any(w in why for w in _SCALE_WORDS) and not any(w in why for w in _NOT_PLAN_WORDS):
         # 읽을 수는 있는데 크기를 어림해도 되는지 되묻는 경우다. 된다고 답하고 한 번 더 받는다.
         try:
             out = _ask(client, provider, SYSTEM, content[:-1] + [{"type": "text", "text": ASK + " " + GO_ON}])

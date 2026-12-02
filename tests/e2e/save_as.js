@@ -119,6 +119,26 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.waitForTimeout(800);
   check("창을 닫으면 기다리던 것도 바로 지운다", (await manuals(pid)).length === 0);
 
+  // 불러오기 창이 떠 있으면 Ctrl+S는 먹지 않는다 (지우기를 기다리는 저장본에 덮어쓰지 않게)
+  await page.click("#saveBtn"); await settle();
+  const kept = (await manuals(pid))[0];
+  await page.click("#loadBtn");
+  await page.waitForSelector("dialog.saves[open] [data-restore]");
+  await page.keyboard.press("Control+s"); await page.waitForTimeout(800);
+  check("불러오기 창이 떠 있을 땐 Ctrl+S 무시", (await manuals(pid))[0].saved_at === kept.saved_at);
+  // 자동 저장본을 불러오면 열린 저장본이 없고, 다음 저장은 새 저장본
+  const autoId = (await api(`/api/projects/${pid}/saves`)).find((s) => s.kind === "auto").save_id;
+  await page.click(`dialog.saves[open] [data-restore="${autoId}"]`);
+  await page.waitForSelector("dialog.saves", { state: "detached", timeout: 10000 }); await settle();
+  check("자동 저장본을 불러오면 열린 저장본 이름이 없다", !(await page.$("#savebar .save-name")), await page.innerText("#savebar"));
+  await page.click("#saveBtn"); await settle();
+  check("그다음 저장은 새 저장본", (await manuals(pid)).length === 2);
+  // 처음 여는 브라우저는 남의(최근) 저장본을 열린 것으로 잡지 않는다
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("lgb.openSave.")).forEach((k) => localStorage.removeItem(k)));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector(".save-state.live"), null, { timeout: 30000 });
+  check("기억 없는 브라우저는 열린 저장본 없음", !(await page.$("#savebar .save-name")), await page.innerText("#savebar"));
+
   check("페이지 오류 없음", !errors.length, errors.join("\n"));
   await browser.close();
   console.log(failed ? `${failed}개 실패` : "모두 통과");

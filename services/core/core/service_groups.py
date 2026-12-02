@@ -177,9 +177,11 @@ class GroupMixin:
         room, p = self.get_room(pid), self.get_project(pid)
         ss = p["scene_state"]
         locked = set(ss.get("locked") or [])
-        gone = [x for x in ss["placements"] if self._clearable(x, locked)]
+        # 가전이 올라앉은 장·아일랜드·스캔 가구는 남긴다 (치우면 가전이 바닥으로 떨어진다)
+        hosts = {x["on"] for x in ss["placements"] if x.get("on") and not is_decor(x.get("sku") or "")}
+        gone = [x for x in ss["placements"] if self._clearable(x, locked) and x["placement_id"] not in hosts]
         hs = self._hidden(p)
-        objs = [o.object_id for o in room.objects if o.object_id not in hs and o.object_id not in locked]
+        objs = [o.object_id for o in room.objects if o.object_id not in hs and o.object_id not in locked and o.object_id not in hosts]
         if not gone and not objs:
             raise Invalid("치울 가구가 없어요")
         ids = {x["placement_id"] for x in gone}
