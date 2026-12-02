@@ -103,3 +103,84 @@ def test_plan_scale_turns_into_real_lengths():
     # 스캔이 2% 작게 잡혔다: 도면에 놓으려면 1.02배 → 고친 길이도 1.02배
     out = fit_lengths(rect(), {}, scale=1.02)
     assert out["w1"] == pytest.approx(5.1) and out["w2"] == pytest.approx(4.08)
+
+
+# ---------- 문·창을 도면에 맞추기 ----------
+from core.models import Opening  # noqa: E402
+from recommender.planfit import fit_openings  # noqa: E402
+
+
+def op(oid, kind, wall_id, offset, width, h=2.1, sill=0.0):
+    return Opening(opening_id=oid, type=kind, wall_id=wall_id, offset_m=offset, width_m=width, height_m=h, sill_m=sill)
+
+
+def scan_box():
+    """안쪽 면 0.1~5.1 × 0.1~4.1 (도면 plan_box의 안쪽 면과 같은 자리)"""
+    pts = [(0.1, 0.1), (5.1, 0.1), (5.1, 4.1), (0.1, 4.1)]
+    return [wall(f"w{i + 1}", pts[i], pts[(i + 1) % 4]) for i in range(4)]
+
+
+def test_scan_door_takes_the_plan_position_and_width():
+    # 스캔: 아래 벽 문이 1.0 m에서 0.80 m 폭. 도면: 같은 벽 중심선 1.2 m(안쪽 면 기준 1.1 m)에서 0.90 m
+    scan_ops = [op("d1", "door", "w1", 1.0, 0.80)]
+    plan_ops = [op("pd", "door", "p0", 1.2, 0.90)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
+    d = out[0]
+    assert changed == ["d1"] and added == []
+    assert d.offset_m == pytest.approx(1.1, abs=1e-6) and d.width_m == pytest.approx(0.9)
+    assert d.height_m == 2.1  # 높이는 스캔 그대로 (도면에 없다)
+
+
+def test_window_does_not_match_a_door():
+    scan_ops = [op("win1", "window", "w1", 1.0, 1.2, h=1.2, sill=0.9)]
+    plan_ops = [op("pd", "door", "p0", 1.2, 0.90)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0), add_missing=False)
+    assert changed == [] and out[0] == scan_ops[0]
+
+
+def test_plan_only_opening_is_added_on_the_scan_wall():
+    # 스캔이 오른쪽 벽 창을 놓쳤다 → 도면 창을 그 벽에 단다 (도면 창 기본 높이 1.2, 창턱 0.9)
+    plan_ops = [op("pw", "window", "p1", 1.0, 1.5, h=1.2, sill=0.9)]
+    out, changed, added = fit_openings(scan_box(), [], plan_box(), plan_ops, (0, 1, 0, 0))
+    assert len(added) == 1 and added[0].startswith("fp")
+    w = out[0]
+    assert w.wall_id == "w2" and w.type == "window" and w.sill_m == 0.9
+    assert w.offset_m == pytest.approx(0.9, abs=1e-6) and w.width_m == pytest.approx(1.5)
+
+
+def test_plan_opening_on_an_unscanned_wall_is_skipped():
+    # 도면에는 있지만 스캔 밖(다른 방) 벽에 난 문은 달지 않는다
+    far = [Wall(wall_id="p9", start=(9, 0), end=(9, 4), thickness_m=0.1, scanned=ScannedDims(length_m=4, height_m=2.4))]
+    out, changed, added = fit_openings(scan_box(), [], plan_box() + far, [op("pd", "door", "p9", 1, 0.9)], (0, 1, 0, 0))
+    assert out == [] and added == []
+
+
+def test_add_missing_can_be_turned_off():
+    plan_ops = [op("pw", "window", "p1", 1.0, 1.5, h=1.2, sill=0.9)]
+    out, _, added = fit_openings(scan_box(), [], plan_box(), plan_ops, (0, 1, 0, 0), add_missing=False)
+    assert out == [] and added == []
+
+
+def test_far_away_scan_door_on_the_same_wall_is_a_different_door():
+    # 같은 벽이라도 3 m 떨어진 스캔 문은 다른 문이다 → 도면 문은 새로 달고, 스캔 문은 그대로
+    scan_ops = [op("d1", "door", "w1", 3.8, 0.9)]
+    plan_ops = [op("pd", "door", "p0", 0.4, 0.9)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
+    assert changed == [] and len(added) == 1
+    assert next(o for o in out if o.opening_id == "d1").offset_m == 3.8
+
+
+def test_plan_door_is_not_added_on_top_of_a_scan_window():
+    # 스캔이 베란다 문을 창으로 읽었는데 도면엔 문이 있으면, 그 자리에 문을 겹쳐 달지 않는다
+    scan_ops = [op("win1", "window", "w1", 1.0, 1.2, h=1.2, sill=0.9)]
+    plan_ops = [op("pd", "door", "p0", 1.2, 0.90)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
+    assert added == [] and out == scan_ops
+
+
+def test_glass_door_opening_counts_as_a_window():
+    # fit-rules.md: 베란다 유리문은 창과 같은 종류
+    scan_ops = [op("o1", "opening", "w1", 1.0, 1.2)]
+    plan_ops = [op("pw", "window", "p0", 1.2, 1.5, h=1.2, sill=0.9)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
+    assert changed == ["o1"] and added == []

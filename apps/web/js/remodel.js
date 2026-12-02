@@ -3505,7 +3505,9 @@ export async function customer(pid) {
       });
     });
     // 모두 치우기: 스캔 가구 + 놓은 가구를 한 번에 (가전·벽·문·창은 남긴다). 되돌리기 한 번이면 그대로 돌아온다
-    const stash = (project.scene_state.cleared || []).at(-1), left = all.some((x) => x.type !== "window");
+    // 서버와 같게: 고정한 것, LG 가전이 올라앉은 장·스캔 가구는 모두 치우기에서 빠진다
+    const hosts = new Set(project.scene_state.placements.filter((x) => x.on && !isDecor(x.sku)).map((x) => x.on));
+    const stash = (project.scene_state.cleared || []).at(-1), left = all.some((x) => x.type !== "window" && !hosts.has(x.id) && !isLocked(x.id));
     furnAll.hidden = !furnPick || studio.dataset.view !== "3d" || (!left && !stash);
     furnAll.textContent = left ? "모두 치우기" : "모두 되돌리기";
     furnAll.onclick = guard(async () => {
@@ -3694,15 +3696,15 @@ export async function customer(pid) {
     checkAddons();
     floorplanBox(document.getElementById("fpBox"), pid, project, () => refresh(true));
     document.getElementById("planFitBtn").hidden = !project.floorplan?.place;
-    // 스캔한 곳을 도면에서 못 찾은 집: 처음 한 번은 겹쳐 놓는 화면을 바로 연다
+    // 도면을 처음 붙인 집: 스캔 평면을 도면 위에 놓는 화면을 한 번 바로 연다 (찾은 자리 확인, 못 찾았으면 직접 놓기)
     const fpAt = project.floorplan?.uploaded_at;
-    if (project.floorplan?.place && !project.floorplan.place.found && fpAt && uiState(pid).planFitAsked !== fpAt) {
+    if (project.floorplan?.place && fpAt && uiState(pid).planFitAsked !== fpAt) {
       saveUiState(pid, { planFitAsked: fpAt });
       guard(() => openPlanFit(pid, () => refresh(true)))();
     }
     renderMeasured();
     // glb(벽·가구·색)는 바뀌었을 때만 다시 받는다. 놓은 제품은 화면에서 직접 그린다.
-    const sceneKey = JSON.stringify([project.scene_state.materials, project.scene_state.finish, project.scene_state.finish_ids, project.scene_state.room_finishes, ROOMS.sides, FIN.length, project.scene_state.hidden_objects, project.scene_state.hidden_walls, project.scene_state.hidden_openings, project.scene_state.object_colors, project.scene_state.object_part_colors, project.scene_state.object_poses, room.walls.map((w) => w.measured)]);
+    const sceneKey = JSON.stringify([project.scene_state.materials, project.scene_state.finish, project.scene_state.finish_ids, project.scene_state.room_finishes, ROOMS.sides, FIN.length, project.scene_state.hidden_objects, project.scene_state.hidden_walls, project.scene_state.hidden_openings, project.scene_state.object_colors, project.scene_state.object_part_colors, project.scene_state.object_poses, room.walls.map((w) => [w.measured, w.start, w.end]), room.openings]); // 도면으로 벽선·문·창만 바뀌어도 3D를 다시 그린다
     thumbSoon();
     if (sceneKey !== lastSceneKey) { lastSceneKey = sceneKey; viewer.setObjects(room.objects, project.scene_state.object_colors, project.scene_state.object_part_colors); viewer.setFinishes(finishSet()); viewer.load(apiUrl(`/api/projects/${pid}/files/scene.glb`)); }
     document.getElementById("hud").textContent = `빈 곳 끌기 회전 · 휠 확대 · 휠 누르고 끌기 이동 · 누르면 집어 들기 · WASD 카메라 · ${project.scene.engine === "blender" ? "Blender 장면" : "스캔 치수 장면"}`;

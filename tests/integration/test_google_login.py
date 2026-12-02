@@ -28,7 +28,7 @@ def fake_google(monkeypatch, **over):
     def info(credential):
         if credential == "broken-token":
             raise google_auth.GoogleError("구글 확인 실패")
-        base = {"aud": CLIENT_ID, "iss": "https://accounts.google.com", "sub": "sub-" + credential,
+        base = {"aud": CLIENT_ID, "iss": "https://accounts.google.com", "sub": "sub-" + credential.lower(),  # 진짜 구글 sub는 대소문자와 상관없이 그대로
                 "email": credential, "email_verified": "true", "name": "구글 사람", "exp": "9999999999"}
         base.update(over)
         return base
@@ -76,8 +76,18 @@ def test_same_email_links_existing_account(client, monkeypatch):
     assert r.status_code == 200
     u = r.json()["user"]
     assert u["user_id"] == s["user"]["user_id"] and u["name"] == "김지예" and u["google"] is True
-    # 비밀번호 로그인도 그대로
-    assert client.post("/api/auth/login", json={"email": "kim@gmail.com", "password": "pass-word-1"}).status_code == 200
+    # 남이 내 이메일로 먼저 비밀번호 가입해 뒀을 수 있어서, 구글로 처음 연결하면 그 비밀번호는 끈다
+    assert client.post("/api/auth/login", json={"email": "kim@gmail.com", "password": "pass-word-1"}).status_code == 401
+    assert g(client, "kim@gmail.com").json()["user"]["user_id"] == s["user"]["user_id"]
+
+
+def test_other_google_account_with_same_email_refused(client, monkeypatch):
+    fake_google(monkeypatch)
+    first = g(client, "lee@gmail.com").json()["user"]
+    fake_google(monkeypatch, sub="sub-someone-else")
+    assert g(client, "lee@gmail.com").status_code in (401, 403)
+    fake_google(monkeypatch)
+    assert g(client, "lee@gmail.com").json()["user"]["user_id"] == first["user_id"]
 
 
 def test_unverified_email_refused(client, monkeypatch):

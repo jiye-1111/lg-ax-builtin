@@ -568,11 +568,16 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             plan = room_from_plan(read)
         except (PlanReadError, ValueError) as e:
             p["floorplan"] = {**fp, "applied": None, "place": None, "note": str(e)}
+            if self._back_to_scan(pid, p):  # 전에 맞춘 도면이 있었으면 그 벽선·문·창·길이를 스캔 그대로 되돌린다
+                self._save_project(p)
+                self._rebuild(pid)
+                return self.get_project(pid)
             return self._save_project(p)
         d = self.pdir(pid) / "plan"
         (d / "read.json").write_text(PlanRead.model_validate(read).model_dump_json(), encoding="utf-8")
         room = self._load_room(pid)
-        pl = find_place(room.walls, plan, free_scale=read.scale_from != "dimensions")
+        base = self._scan_base(pid)
+        pl = find_place(base.walls, plan, free_scale=read.scale_from != "dimensions", scan_openings=base.openings)
         fp = {**fp, "scale_from": read.scale_from, "image": self._plan_image(fp, plan)}
         return self._apply_place(p, fp, room, plan, pl)
 
@@ -613,43 +618,109 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         return {"w": size[0], "h": size[1], "px_per_m": round(k, 4),
                 "ox": round(cx - (x0 + sx / 2) * k, 2), "oy": round(cy - (y0 + sy / 2) * k, 2)}
 
+    def _scan_base(self, pid: str) -> Room:
+        """도면에 맞추기 전 스캔 그대로의 집 (벽 자리·문·창). 맞출 때마다 여기서 다시 시작한다."""
+        f = self.pdir(pid) / "plan" / "scan_room.json"
+        return Room.model_validate_json(f.read_text(encoding="utf-8")) if f.exists() else self._load_room(pid)
+
+    def _keep_base(self, pid: str) -> None:
+        f = self.pdir(pid) / "plan" / "scan_room.json"
+        if not f.exists():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(self._load_room(pid).model_dump_json(indent=2), encoding="utf-8")
+
+    @staticmethod
+    def _from_base(base: Room, now_room: Room) -> Room:
+        """스캔 그대로의 벽 자리·문·창에, 지금 집의 가구와 줄자로 잰 값을 얹는다 (도면으로 맞춘 값은 뺀다)"""
+        measured = {w.wall_id: w.measured for w in now_room.walls}
+        walls = []
+        for w in base.walls:
+            m = measured.get(w.wall_id)
+            if m and m.by == "floorplan":
+                rest = m.model_copy(update={"length_m": None, "by": None, "at": None})
+                m = rest if (rest.height_m is not None or rest.depth_m is not None) else None
+            walls.append(w.model_copy(update={"measured": m}))
+        return base.model_copy(update={"walls": walls, "objects": now_room.objects})
+
     def _apply_place(self, p: dict, fp: dict, room: Room, plan: Room, pl) -> dict:
-        """도면 위 자리에서 겹친 벽을 도면 벽 면에 붙여 길이를 고친다. 못 찾은 자리면 길이가 비슷한 벽끼리만 맞춘다."""
-        from recommender.planfit import PlanFitError, fit_lengths, snap_shifts
+        """도면 위 자리에서 스캔한 부분을 도면에 맞춘다 (치수가 적힌 도면만).
+
+        - 벽: 겹친 도면 벽 면으로 3D 벽선을 옮기고(planfit.outline), 길이를 도면 치수로 적는다(by=floorplan).
+        - 문·창: 도면 자리·폭으로 옮기고, 도면에만 있는 것은 새로 단다(planfit.fit_openings).
+        스캔 그대로의 집(plan/scan_room.json)에서 매번 다시 맞추므로 몇 번을 맞춰도 쌓이지 않는다.
+        자리를 못 찾았거나 어림한 도면이면 3D는 스캔 그대로 두고, 못 찾았을 때만 길이가 비슷한 벽끼리 맞춘다.
+        """
+        from recommender.planfit import plan_structure
         from worker.plan_room import corrections
+        from worker.tidy import tidy_openings
 
         pid = p["project_id"]
+        self._keep_base(pid)
+        room = self._from_base(self._scan_base(pid), room)
         dims = fp.get("scale_from") == "dimensions"
+        changed, added = [], []
         if pl.found:
-            # 치수가 적힌 도면은 축척이 맞으니 겹치려고 키운 배율만큼 스캔 길이도 바로잡는다. 어림한 도면은 위치만 쓴다.
             if dims and not (PLAN_SCALE_OK[0] <= pl.scale <= PLAN_SCALE_OK[1]):
                 raise Invalid("도면과 스캔 크기가 너무 달라요. 도면에 맞추기에서 크기를 다시 맞춰 주세요")
-            try:
-                lengths = fit_lengths(room.walls, snap_shifts(room.walls, plan.walls, pl.rot_deg, pl.scale, pl.tx, pl.ty),
-                                      scale=pl.scale if dims else 1.0) if dims else {}
-            except PlanFitError as e:
-                raise Invalid(str(e))
-            by = "place"
+            # 도면 기준 구조: 집 전체 벽·문·창·바닥은 도면으로, 스캔은 가구와 3D 표현에 (지예, 2026-12-02).
+            # 치수가 적힌 도면은 도면 길이 그대로, 어림한 도면은 모양만 도면이고 크기는 스캔에 맞춘다.
+            lengths = {}
+            place = (pl.rot_deg, pl.scale, pl.tx, pl.ty)
+            heights = sorted(w.scanned.height_m for w in room.walls) or [2.4]
+            walls, openings, added, changed, wall_map = plan_structure(
+                room.walls, room.openings, plan.walls, plan.openings, place, keep_size=dims, height_m=heights[len(heights) // 2])
+            room = tidy_openings(room.model_copy(update={"walls": walls, "openings": openings}))
+            self._remap_walls(p, wall_map)
+            by = "plan"
         else:
             lengths, by = corrections(room, plan), "length"
-        for w in room.walls:  # 앞서 도면으로 맞춘 길이는 지우고 새로 맞춘다
-            if w.measured and w.measured.by == "floorplan":
-                rest = w.measured.model_copy(update={"length_m": None, "by": None, "at": None})
-                w.measured = rest if (rest.height_m is not None or rest.depth_m is not None) else None
         fixed = []
         for wall_id, length in lengths.items():
             w = room.wall(wall_id)
             if w.measured and w.measured.length_m is not None and w.measured.by not in ("floorplan", reference.ESTIMATED_BY):
                 continue
-            if abs(length - w.scanned.length_m) > reference.off_limit(w.scanned.length_m):
+            if abs(length - w.scanned.length_m) > max(0.5, 0.2 * w.scanned.length_m):  # 50 cm(또는 20%) 넘게 다르면 다른 벽
                 continue
             old = w.measured or MeasuredDims()
             w.measured = MeasuredDims(length_m=length, height_m=old.height_m, depth_m=old.depth_m, by="floorplan", at=now())
             fixed.append(wall_id)
         self._reestimate(room)
         self._save_room(pid, room)
-        p["floorplan"] = {**fp, "place": pl.as_dict(), "applied": {"walls": fixed, "by": by, "at": now()}, "note": None}
-        return self._save_project(p)
+        p["floorplan"] = {**fp, "place": pl.as_dict(), "note": None,
+                          "applied": {"walls": fixed, "openings": changed, "added": added, "by": by, "at": now()}}
+        self._rejudge_all(self.get_room(pid), p)
+        self._save_project(p)
+        self._rebuild(pid)
+        return self.get_project(pid)
+
+    def _remap_walls(self, p: dict, wall_map: dict) -> None:
+        """스캔 벽을 가리키던 놓은 제품·영역·숨긴 벽을 같은 자리 도면 벽으로 옮겨 적는다"""
+        if not wall_map:
+            return
+        ss = p["scene_state"]
+        for x in ss.get("placements") or []:
+            if x.get("wall_id") in wall_map:
+                x["wall_id"] = wall_map[x["wall_id"]]
+        if ss.get("hidden_walls"):
+            ss["hidden_walls"] = [wall_map.get(w, w) for w in ss["hidden_walls"]]
+        for z in self.list_zones(p["project_id"]):
+            if any(w in wall_map for w in z.get("wall_ids") or []):
+                z["wall_ids"] = [wall_map.get(w, w) for w in z["wall_ids"]]
+                self.db.put("zone", z["zone_id"], z, parent=p["project_id"])
+
+    @staticmethod
+    def _rebase_opening(o, old, new):
+        """벽선이 옮겨져도 문·창은 그 자리에 둔다: 옛 벽 위 가운데 점을 새 벽에 내려 offset을 다시 잰다"""
+        if old is None or new is None:
+            return o
+        L0 = math.dist(old.start, old.end) or 1.0
+        c = o.offset_m + o.width_m / 2
+        px = old.start[0] + (old.end[0] - old.start[0]) / L0 * c
+        py = old.start[1] + (old.end[1] - old.start[1]) / L0 * c
+        L1 = math.dist(new.start, new.end) or 1.0
+        t = ((px - new.start[0]) * (new.end[0] - new.start[0]) + (py - new.start[1]) * (new.end[1] - new.start[1])) / L1
+        off = min(max(t - o.width_m / 2, 0.0), max(L1 - o.width_m, 0.0))
+        return o.model_copy(update={"offset_m": round(off, 4)})
 
     def floorplan_place(self, pid: str) -> dict:
         """'도면에 맞추기' 화면에 그릴 것: 스캔 벽, 도면 벽·문·창(도면 좌표 m), 도면 그림 자리, 지금 자리"""
@@ -657,11 +728,24 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         fp = p.get("floorplan")
         if not fp or p["scan"].get("source") == "floorplan_image":
             raise NotFound("스캔한 집에 붙인 도면이 없어요")
-        plan, room = self._plan_room(pid), self._load_room(pid)
+        plan, room = self._plan_room(pid), self._scan_base(pid)
         line = lambda w: {"id": w.wall_id, "a": list(w.start), "b": list(w.end), "t": w.thickness_m}
-        return {"scan": [line(w) for w in room.walls],
-                "plan": {"walls": [line(w) for w in plan.walls],
-                         "openings": [o.model_dump() for o in plan.openings]},
+
+        def gaps(r: Room) -> list[dict]:  # 문·창을 벽 위 선분으로
+            ws, out = {w.wall_id: w for w in r.walls}, []
+            for o in r.openings:
+                w = ws.get(o.wall_id)
+                L = math.dist(w.start, w.end) if w else 0
+                if not L:
+                    continue
+                u = ((w.end[0] - w.start[0]) / L, (w.end[1] - w.start[1]) / L)
+                a = (w.start[0] + u[0] * o.offset_m, w.start[1] + u[1] * o.offset_m)
+                out.append({"type": o.type, "a": [round(v, 4) for v in a],
+                            "b": [round(a[0] + u[0] * o.width_m, 4), round(a[1] + u[1] * o.width_m, 4)]})
+            return out
+
+        return {"scan": [line(w) for w in room.walls], "scan_openings": gaps(room),
+                "plan": {"walls": [line(w) for w in plan.walls], "openings": gaps(plan)},
                 "image": fp.get("image"), "place": fp.get("place"), "scale_from": fp.get("scale_from"),
                 "applied": fp.get("applied")}
 
@@ -675,23 +759,40 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         if not fp or p["scan"].get("source") == "floorplan_image":
             raise NotFound("스캔한 집에 붙인 도면이 없어요")
         plan, room = self._plan_room(pid), self._load_room(pid)
+        base = self._scan_base(pid)
         if auto:
-            pl = find_place(room.walls, plan, free_scale=fp.get("scale_from") != "dimensions")
+            pl = find_place(base.walls, plan, free_scale=fp.get("scale_from") != "dimensions", scan_openings=base.openings)
         else:
             vals = (rot_deg, scale, tx, ty)
             if any(v is None or not math.isfinite(v) for v in vals) or not (0.3 <= scale <= 3):
                 raise Invalid("도면 위 자리를 다시 놓아 주세요")
-            share = share_on_plan(room.walls, plan, Place(rot_deg % 360, scale, tx, ty))
+            share = share_on_plan(base.walls, plan, Place(rot_deg % 360, scale, tx, ty))
             # 사람이 놓은 자리는 그대로 믿는다. 겹친 벽이 적어도 붙일 수 있는 벽만 붙인다
             pl = Place(round(rot_deg % 360, 3), round(scale, 5), round(tx, 4), round(ty, 4), found=True,
                        fit=share, auto=False)
         return self._apply_place(p, fp, room, plan, pl)
+
+    def _back_to_scan(self, pid: str, p: dict) -> bool:
+        """도면에 맞춘 벽 자리·문·창·길이를 스캔 그대로 되돌린다. 맞춘 적이 없으면 False"""
+        base = self.pdir(pid) / "plan" / "scan_room.json"
+        if not base.exists():
+            return False
+        room = self._from_base(self._scan_base(pid), self._load_room(pid))
+        base.unlink()
+        self._reestimate(room)
+        self._save_room(pid, room)
+        self._rejudge_all(self.get_room(pid), p)
+        return True
 
     def clear_floorplan(self, pid: str) -> dict:
         p = self.get_project(pid)
         fp = p.pop("floorplan", None)
         if fp:
             (self.root / fp["file"]).unlink(missing_ok=True)
+            if self._back_to_scan(pid, p):
+                self._save_project(p)
+                self._rebuild(pid)
+                return self.get_project(pid)
             if fp.get("applied"):  # 도면으로 맞춘 길이도 같이 되돌린다
                 room = self._load_room(pid)
                 for w in room.walls:
