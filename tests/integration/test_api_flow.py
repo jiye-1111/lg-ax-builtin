@@ -345,3 +345,16 @@ def test_plan_home_is_corrected_from_one_measured_wall(client):
     # 도면 집도 말이 안 되게 다른 값은 받지 않는다
     assert client.put(f"/api/projects/{pid}/walls/{long['wall_id']}/measured",
                       json={"length_m": round(long["scanned"]["length_m"] * 3, 3), "by": "customer"}).status_code == 422
+
+
+@pytest.mark.parametrize("name", ["도면.jpg", "도면.JPEG", "도면.jpeg"])
+def test_plan_can_be_a_jpg(client, name):
+    # 지예: 도면 png 말고 jpg도 되나? → 스캔에 붙이는 도면, 도면만으로 집 만들기 둘 다 된다
+    jpg = b"\xff\xd8\xff\xe0" + b"\0" * 16
+    pid = _project(client)
+    _reader(client, _plan())
+    r = client.post(f"/api/projects/{pid}/floorplan", files={"file": (name, jpg, "image/jpeg")})
+    assert r.status_code == 201, r.text
+    assert r.json()["floorplan"]["content_type"] == "image/jpeg"
+    r = client.post("/api/projects/from-plan", files={"file": (name, jpg, "image/jpeg")})
+    assert r.status_code == 201, r.text
