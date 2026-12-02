@@ -243,7 +243,15 @@ class LayoutMixin:
         room, p0 = self.get_room(pid), self.get_project(pid)
         apps = apps or self._asm_default_apps()
         cands, why, specs = self._all_candidates(room, p0, apps)
-        return self._cands_out(cands, why, specs, apps, pick(cands))
+        out = self._cands_out(cands, why, specs, apps, pick(cands))
+        if not out["candidates"]:  # 안 되는 까닭이 벽 앞 물건이면 그렇게 알려 준다 (실제 집에서 0개일 때 다음에 할 일)
+            hidden = set(p0["scene_state"].get("hidden_objects") or [])
+            scanned = [o for o in room.objects if o.object_id not in hidden]
+            placed = [x for x in p0["scene_state"]["placements"] if not x.get("cab")]
+            if scanned or placed:
+                out["note"] = (f"벽 앞을 막는 것이 있어 조합을 만들지 못했어요 (스캔한 가구 {len(scanned)}개, 놓아 둔 제품·가구 {len(placed)}개). "
+                               "'가구 치우기'로 스캔 가구를 숨기거나 놓아 둔 것을 옮기면 다시 만들어요")
+        return out
 
     def _all_candidates(self, room, p0: dict, apps: dict) -> tuple[list[dict], dict, list[dict]]:
         """이 집에서 되는 후보 전부 (점수 포함)와, 안 되는 레이아웃의 까닭. 지금 설계안은 바뀔 것이니 빼고 본다."""
