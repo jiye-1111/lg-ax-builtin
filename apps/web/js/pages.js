@@ -334,7 +334,12 @@ export async function uploadFloorplan(pid, f) {
   return api(`/api/projects/${pid}/floorplan`, { method: "POST", body: fd });
 }
 
+// 도면을 읽는 동안 화면이 새로 그려져도(자동 저장 등) 도는 원이 사라지지 않게 읽는 중인 집을 기억한다
+const readingPlan = new Set();
+const READING_HTML = `<div class="drop busy" role="status"><i class="spin" aria-hidden="true"></i>도면을 읽는 중</div>`;
+
 export function floorplanBox(el, pid, project, onChange) {
+  if (readingPlan.has(pid)) { el.innerHTML = READING_HTML; return; }
   const fp = project.floorplan;
   const url = apiUrl(`/api/projects/${pid}/files/floorplan?v=${encodeURIComponent(fp?.uploaded_at || "")}`);
   el.innerHTML = fp ? `
@@ -346,9 +351,9 @@ export function floorplanBox(el, pid, project, onChange) {
     : `<label class="drop" style="display:block;cursor:pointer">도면 이미지·PDF 올리기<input type="file" id="fpFile" accept=".png,.jpg,.jpeg,.webp,.pdf" hidden></label>`;
   const input = el.querySelector("#fpFile");
   if (input) input.onchange = guard(async () => { if (input.files[0]) {
-    const drop = el.querySelector(".drop");
-    drop.classList.add("busy"); drop.innerHTML = `<i class="spin" aria-hidden="true"></i>도면을 읽는 중`;
-    const done = await uploadFloorplan(pid, input.files[0]).catch((e) => { onChange(); throw e; });
+    readingPlan.add(pid);
+    el.innerHTML = READING_HTML;
+    const done = await uploadFloorplan(pid, input.files[0]).finally(() => readingPlan.delete(pid)).catch((e) => { onChange(); throw e; });
     toast(planResult(done.floorplan), !!done.floorplan?.note); onChange();
     // 스캔한 곳을 도면에서 못 찾았으면 바로 겹쳐 놓는 화면을 연다
     if (done.floorplan?.place && !done.floorplan.place.found) openPlanFit(pid, () => onChange());
