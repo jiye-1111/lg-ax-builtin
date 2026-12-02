@@ -34,6 +34,10 @@ class Conflict(Exception):
     """409: 이미 있는 이메일"""
 
 
+class NeedInfo(Exception):
+    """428: 구글로 기사 가입할 때 서비스센터·사번·연락처가 더 필요함"""
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -62,7 +66,10 @@ def _token_id(token: str) -> str:
 
 
 def public(u: dict) -> dict:
-    return {k: v for k, v in u.items() if k != "pw"}
+    out = {k: v for k, v in u.items() if k not in ("pw", "google_sub")}
+    if u.get("google_sub"):
+        out["google"] = True
+    return out
 
 
 class Accounts:
@@ -130,6 +137,34 @@ class Accounts:
             raise AuthError("이메일 또는 비밀번호가 맞지 않습니다")
         if u["status"] in ("suspended", "rejected"):
             raise Forbidden("이용이 중지된 계정입니다. 관리자에게 문의해 주세요")
+        return self._issue(u), public(u)
+
+    def google_login(self, g: dict, role: str = "customer", phone: str | None = None,
+                     center: str | None = None, employee_no: str | None = None) -> tuple[str, dict]:
+        """구글이 확인한 계정 g={sub,email,name}으로 로그인. 같은 구글 계정·같은 이메일이 있으면 그 계정에 연결하고,
+        없으면 새로 만든다(고객은 바로, 기사는 정보를 받아 승인 대기)."""
+        ref = self.db.get("gsub", g["sub"])
+        u = self.get(ref["user_id"]) if ref else self.find_by_email(g["email"])
+        if u is None:
+            if role not in ROLES:
+                raise ValueError("가입 유형은 고객 또는 기사만 됩니다")
+            tech = role == "technician"
+            if tech and not all(x and x.strip() for x in (phone, center, employee_no)):
+                raise NeedInfo("기사 가입은 서비스센터·사번·연락처가 필요해요")
+            uid = self.db.next_id("u")
+            u = {"user_id": uid, "email": g["email"], "name": g["name"] or g["email"].split("@")[0], "role": role,
+                 "status": "pending" if tech else "active", "created_at": _now().isoformat(timespec="seconds")}
+            if tech:
+                u.update(phone=phone.strip(), center=center.strip(), employee_no=employee_no.strip())
+            self.db.put("email", g["email"], {"user_id": uid})
+        elif u["role"] == "admin":
+            raise Forbidden("관리자 계정은 구글로 로그인할 수 없어요")
+        if u["status"] in ("suspended", "rejected"):
+            raise Forbidden("이용이 중지된 계정입니다. 관리자에게 문의해 주세요")
+        if u.get("google_sub") != g["sub"]:
+            u["google_sub"] = g["sub"]
+            self.db.put("gsub", g["sub"], {"user_id": u["user_id"]})
+        self.db.put("user", u["user_id"], u)
         return self._issue(u), public(u)
 
     def _issue(self, u: dict) -> str:

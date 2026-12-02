@@ -16,6 +16,26 @@ const agoKo = (iso) => {
 };
 const isTech = (u) => u && (u.role === "admin" || (u.role === "technician" && u.status === "approved"));
 
+// ---------- 구글 로그인 ----------
+// 클라이언트 ID는 서버 .env(GOOGLE_CLIENT_ID)에 있고, 없으면 구글 버튼을 숨긴다.
+let gidP, gisP, onGoogle = null;
+const googleId = () => (gidP ||= api("/api/auth/google/config").then((c) => c.client_id || null).catch(() => { gidP = null; return null; }));
+const loadGis = (cid) => (gisP ||= new Promise((ok, no) => {
+  const sc = document.createElement("script");
+  sc.src = "https://accounts.google.com/gsi/client";
+  sc.async = true;
+  sc.onload = () => {
+    window.google.accounts.id.initialize({ client_id: cid, callback: (r) => onGoogle?.(r), ux_mode: "popup", auto_select: false });
+    ok(window.google);
+  };
+  sc.onerror = () => { gisP = null; sc.remove(); no(new Error("구글 로그인을 불러오지 못했어요")); };
+  document.head.append(sc);
+}));
+// 구글 ID 토큰 안의 이메일만 꺼내 보여 줄 때 쓴다(확인은 서버가 한다)
+const jwtEmail = (cred) => {
+  try { return JSON.parse(atob(cred.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email || ""; } catch { return ""; }
+};
+
 // ---------- 로그인 창 ----------
 /** 로그인·회원가입 창을 띄운다. 로그인하면 계정, 닫으면 null */
 export function openLogin({ role = "customer", mode = "login", reason = "" } = {}) {
@@ -27,7 +47,78 @@ export function openLogin({ role = "customer", mode = "login", reason = "" } = {
   let done;
   const result = new Promise((r) => (done = r));
   const state = { role, mode };
+  const finish = (u) => {
+    dlg.close();
+    toast(u.role === "technician" && u.status === "pending" ? "가입했어요. 관리자 승인 후 기사 기능을 쓸 수 있어요"
+      : u.role === "admin" ? "관리자 계정으로 로그인했어요" : `${u.name}님, ${ROLE[u.role]} 계정으로 로그인했어요`);
+    done(u);
+  };
+  const showErr = (msg) => { const err = dlg.querySelector(".auth-err"); if (err) { err.hidden = false; err.textContent = msg; } };
+  // 구글에서 돌아오면: 있는 계정이면 바로 로그인, 처음인 기사면 소속 정보를 더 받는다
+  const google = async ({ credential }) => {
+    try {
+      const out = await post("/api/auth/google", { credential, role: state.role });
+      setAuth(out.token, out.user);
+      finish(out.user);
+    } catch (ex) {
+      if (ex.status === 428) { keep(); state.gcred = credential; state.mode = "signup"; render(); return; }
+      showErr(ex.message);
+    }
+  };
+  const drawGoogle = async () => {
+    const box = dlg.querySelector(".g-btn");
+    if (!box) return;
+    const cid = await googleId();
+    if (!cid || !box.isConnected) return;
+    try {
+      const g = await loadGis(cid);
+      if (!box.isConnected) return;
+      onGoogle = google;
+      box.closest(".g-wrap").hidden = false;
+      g.accounts.id.renderButton(box, { type: "standard", theme: "outline", size: "large", shape: "pill", locale: "ko",
+        text: state.mode === "signup" ? "signup_with" : "continue_with", logo_alignment: "center", width: Math.min(400, box.clientWidth || 384) });
+    } catch { /* 구글 스크립트가 막히면 이메일 로그인만 보인다 */ }
+  };
+  const renderGoogleTech = () => {
+    dlg.innerHTML = `
+      <form method="dialog" class="auth-form" novalidate>
+        <button type="button" class="auth-x" aria-label="닫기">×</button>
+        <h2 id="authH">구글 계정으로 기사 가입</h2>
+        <p class="auth-reason">${esc(jwtEmail(state.gcred))} 계정으로 가입해요. 소속만 알려 주세요.</p>
+        <div class="auth-2">
+          <div><label for="aCenter">서비스센터</label><input id="aCenter" name="center" required maxlength="60" placeholder="예: 강남 서비스센터"></div>
+          <div><label for="aNo">사번</label><input id="aNo" name="employee_no" required maxlength="30"></div>
+        </div>
+        <label for="aPhone">연락처</label><input id="aPhone" name="phone" type="tel" required maxlength="30" autocomplete="tel">
+        <p class="auth-note">기사 계정은 관리자가 확인하고 승인하면 상담 요청과 스캔 등록을 쓸 수 있어요.</p>
+        <p class="auth-err" role="alert" hidden></p>
+        <button class="primary auth-go">가입하기</button>
+        <p class="auth-switch"><a href="#" data-back>다른 방법으로 가입</a></p>
+      </form>`;
+    dlg.querySelector(".auth-x").onclick = () => dlg.close();
+    dlg.querySelector("[data-back]").onclick = (e) => { e.preventDefault(); state.gcred = null; render(); };
+    const form = dlg.querySelector("form");
+    for (const [k, v] of Object.entries(state.values || {})) if (form.elements[k]) form.elements[k].value = v;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const go = dlg.querySelector(".auth-go");
+      const miss = [...form.elements].find((i) => i.required && !i.value.trim());
+      if (miss) { showErr(`${dlg.querySelector(`label[for="${miss.id}"]`)?.textContent.trim()}을(를) 넣어 주세요`); miss.focus(); return; }
+      go.disabled = true;
+      try {
+        const out = await post("/api/auth/google", { credential: state.gcred, role: "technician", ...Object.fromEntries(new FormData(form)) });
+        setAuth(out.token, out.user);
+        finish(out.user);
+      } catch (ex) {
+        // 구글 확인은 1시간짜리라 오래 두면 다시 눌러야 한다
+        if (ex.status === 401) { state.gcred = null; render(); showErr("구글 확인 시간이 지났어요. 구글 버튼을 다시 눌러 주세요"); return; }
+        showErr(ex.message);
+      } finally { go.disabled = false; }
+    };
+    form.elements.center.focus();
+  };
   const render = () => {
+    if (state.gcred && state.role === "technician") return renderGoogleTech();
     const signup = state.mode === "signup", tech = state.role === "technician";
     dlg.innerHTML = `
       <form method="dialog" class="auth-form" novalidate>
@@ -39,6 +130,10 @@ export function openLogin({ role = "customer", mode = "login", reason = "" } = {
             <b>고객</b><span>우리 집을 꾸미고 저장해요</span></button>
           <button type="button" role="radio" aria-checked="${tech}" data-role="technician">
             <b>기사</b><span>방문 스캔을 등록하고 고객 집을 도와요</span></button>
+        </div>
+        <div class="g-wrap" hidden>
+          <div class="g-btn"></div>
+          <p class="auth-or"><span>또는 이메일로</span></p>
         </div>
         <label for="aEmail">이메일</label>
         <input id="aEmail" name="email" type="email" autocomplete="email" required maxlength="254">
@@ -72,20 +167,17 @@ export function openLogin({ role = "customer", mode = "login", reason = "" } = {
       try {
         const out = signup ? await post("/api/auth/signup", { ...f, role: state.role }) : await post("/api/auth/login", f);
         setAuth(out.token, out.user);
-        dlg.close();
-        const u = out.user;
-        toast(u.role === "technician" && u.status === "pending" ? "가입했어요. 관리자 승인 후 기사 기능을 쓸 수 있어요"
-          : u.role === "admin" ? "관리자 계정으로 로그인했어요" : `${u.name}님, ${ROLE[u.role]} 계정으로 로그인했어요`);
-        done(u);
+        finish(out.user);
       } catch (ex) {
         err.hidden = false;
         err.textContent = ex.status === 422 && !signup ? "이메일과 비밀번호를 확인해 주세요" : ex.message;
       } finally { go.disabled = false; }
     };
     (form.elements.email.value ? form.elements.password : form.elements.email).focus();
+    drawGoogle();
   };
   const keep = () => { const form = dlg.querySelector("form"); if (form) state.values = Object.fromEntries([...new FormData(form)].filter(([k]) => k !== "password")); };
-  dlg.addEventListener("close", () => { dlg.remove(); done(null); });
+  dlg.addEventListener("close", () => { onGoogle = null; dlg.remove(); done(null); });
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // 바깥 누르면 닫기
   render();
   dlg.showModal();
