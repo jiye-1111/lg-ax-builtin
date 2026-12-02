@@ -169,7 +169,9 @@ def _icp(pts: np.ndarray, dirs: np.ndarray, segs: np.ndarray, M: np.ndarray, t: 
         p = pts[near]
         # n·([a -b; b a] p + t) = c
         rows = np.stack([n[:, 0] * p[:, 0] + n[:, 1] * p[:, 1], -n[:, 0] * p[:, 1] + n[:, 1] * p[:, 0], n[:, 0], n[:, 1]], 1)
-        sol, *_ = np.linalg.lstsq(rows, c, rcond=None)
+        sol, _, rank, _ = np.linalg.lstsq(rows, c, rcond=None)
+        if rank < 4:  # 붙은 점이 모두 나란한 벽 위면 돌림·크기를 정할 수 없다: 지금 자리를 둔다
+            break
         moved = abs(sol[0] - a_) + abs(sol[1] - b_) + abs(sol[2] - t[0]) + abs(sol[3] - t[1])
         a_, b_, tx, ty = sol
         if fixed_scale:
