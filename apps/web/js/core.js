@@ -18,8 +18,8 @@ export const USE = { kitchen: "주방", living: "거실", bedroom: "침실", uti
 export const CATEGORY_GROUP = [
   ["kitchen", "주방", ["refrigerator", "freezer", "kimchi_refrigerator", "wine_cellar", "dishwasher", "oven", "microwave", "cooktop", "water_purifier"]],
   ["laundry", "세탁·의류", ["washer", "dryer", "wash_tower", "washer_dryer", "styler", "shoe_care"]],
-  ["living", "TV·거실", ["tv", "portable_tv", "massage_chair", "plant_grower"]],
-  ["air", "에어컨·공기", ["air_conditioner", "air_purifier", "humidifier", "dehumidifier", "vacuum"]], // LGE.COM처럼 에어컨은 에어케어와 같이
+  ["living", "TV·거실", ["tv", "portable_tv", "air_conditioner", "massage_chair", "plant_grower"]],
+  ["air", "공기·청소", ["air_purifier", "humidifier", "dehumidifier", "vacuum"]],
 ];
 export const DIM = { width: "폭", height: "높이", depth: "깊이", front: "앞 공간 (문 열림)" };
 export const OBJ = { chair: "의자", table: "테이블", storage: "수납장", sofa: "소파", bed: "침대", refrigerator: "냉장고", stove: "레인지",

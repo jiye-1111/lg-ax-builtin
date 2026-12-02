@@ -20,7 +20,7 @@ import { mountSaveBar } from "./account.js";
 import { fitCardHtml, VERDICT_LABEL, INSTALL_NOTE } from "./guide.js";
 import { hoodCardHtml, wireHoodCard } from "./hoodcard.js";
 import { optionSteps, priceScale } from "./options.js";
-import { SIZE_W, SIZE_H, appliedFilters, clearFilter, detailCount, groupOf, installCounts, matchesQuery, parseManwon, scopeAfter, scopeRestore, wonText } from "./filters.js";
+import { SIZE_W, SIZE_H, appliedFilters, clearFilter, detailCount, groupOf as catGroupOf, installCounts, matchesQuery, parseManwon, scopeAfter, scopeRestore, wonText } from "./filters.js";
 import { startTour, tourSeen } from "./tour.js";
 import { snapPose } from "./snap.js";
 import { bodiesFrom, body as colBody, sweep } from "./collide.js";
@@ -1020,7 +1020,7 @@ export async function customer(pid) {
   ({ grp, cat } = scopeRestore({ grp: saved.grp, cat }, CATEGORY_GROUP)); // "": 대분류를 안 골랐으면 전체
   let sel = saved.sel && typeof saved.sel === "object" ? saved.sel : {};
   if (!catsFor("").includes(cat)) cat = "";
-  const inGrp = (c) => !grp || groupOf(c, CATEGORY_GROUP) === grp;
+  const inGrp = (c) => !grp || catGroupOf(c, CATEGORY_GROUP) === grp;
   const inScope = (c) => (cat ? c === cat : inGrp(c));
   const setScope = (patch) => {
     const next = scopeAfter({ grp, cat }, patch, CATEGORY_GROUP);
