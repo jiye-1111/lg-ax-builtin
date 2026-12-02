@@ -1,6 +1,6 @@
 // 화면: 우리 집 가상 리모델링 (제품 배치, 색·재질, 살아 보기)
 import { ringRadius } from "./rotring.js";
-import { $app, cleanup, LABEL, shownVerdict, PURPOSE, USE, CATEGORY, CATEGORY_GROUP, DIM, OBJ, NOTE, esc, mm, api, apiUrl, post, put, toast, guard,
+import { $app, cleanup, LABEL, shownVerdict, PURPOSE, CATEGORY, CATEGORY_GROUP, DIM, OBJ, NOTE, esc, mm, api, apiUrl, post, put, toast, guard,
   rememberHome, forgetHome, uiState, saveUiState, saveHomeThumb } from "./core.js";
 import { makeViewer, setProductSurfaces } from "./viewer.js";
 import { setCabinetKinds } from "./cabinet3d.js";
@@ -20,7 +20,7 @@ import { mountSaveBar } from "./account.js";
 import { fitCardHtml, VERDICT_LABEL, INSTALL_NOTE } from "./guide.js";
 import { hoodCardHtml, wireHoodCard } from "./hoodcard.js";
 import { optionSteps, priceScale } from "./options.js";
-import { SIZE_W, SIZE_H, appliedFilters, clearFilter, detailCount, installCounts, matchesQuery, parseManwon, wonText } from "./filters.js";
+import { SIZE_W, SIZE_H, appliedFilters, clearFilter, detailCount, groupOf as catGroupOf, installCounts, matchesQuery, parseManwon, scopeAfter, scopeRestore, wonText } from "./filters.js";
 import { startTour, tourSeen } from "./tour.js";
 import { snapPose } from "./snap.js";
 import { bodiesFrom, body as colBody, sweep } from "./collide.js";
@@ -51,7 +51,7 @@ const GRP_ICON = {
   living: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg>',
   air: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/></svg>',
 };
-const CATS_CLIP_PX = 72; // 품목 칩 두 줄 높이 (studio.css .cat-chips.clip과 같은 값)
+const CATS_CLIP_PX = 72; // 품목 칩 두 줄 높이 (studio.css .cat-row .cat-chips.clip과 같은 값)
 
 export async function customer(pid) {
   const token = new URLSearchParams(location.hash.split("?")[1] || "").get("t");
@@ -89,8 +89,6 @@ export async function customer(pid) {
             <summary><span class="fbox-t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>필터</span><span class="fbox-n" id="filterN" hidden></span><span class="fbox-arrow" aria-hidden="true"></span></summary>
             <section class="fsec" aria-labelledby="fInstall"><h3 id="fInstall">설치 방식</h3>
               <div class="seg2" id="installSeg" role="group" aria-label="설치 방식"></div></section>
-            <section class="fsec" aria-labelledby="fCat"><h3 id="fCat">놓을 공간</h3>
-              <div class="ask" id="ask" aria-label="공간 용도"></div></section>
             <section class="fsec budget" id="budget" hidden aria-labelledby="fPrice"><h3 id="fPrice">가격 범위</h3>
               <div class="budget-io">
                 <label><span>최소 가격</span><span class="won-in"><input id="pLoIn" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 가격 (만 원)"><i>만원</i></span></label>
@@ -1017,35 +1015,29 @@ export async function customer(pid) {
   const ORDER = CATEGORY_GROUP.flatMap(([, , cs]) => cs);
   const rank = (c) => (ORDER.indexOf(c) < 0 ? 999 : ORDER.indexOf(c));
   const catsFor = (pu) => [...new Set(catalog.filter((p) => (p.demo_only || (p.listed !== false && (!catalog.some((x) => x.sale_status) || p.sale_status === "ACTIVE" || p.sale_status === "SOLD_OUT"))) && (!pu || (p.zone_fit || []).includes(pu))).map((p) => p.category))].sort((a, b) => rank(a) - rank(b));
-  const USES = Object.keys(USE).filter((k) => catsFor(k).length);
-  const GROUPS = CATEGORY_GROUP.map(([k]) => k);
-  const catGroupOf = (c) => CATEGORY_GROUP.find(([, , cs]) => cs.includes(c))?.[0] || "";
-  let grp = GROUPS.includes(saved.grp) ? saved.grp : ""; // "": 대분류를 안 골랐으면 전체
-  let use = USES.includes(saved.use) ? saved.use : ""; // "": 용도를 안 골랐으면 전체
+  // 대분류(grp)와 품목(cat)은 늘 같은 쪽을 가리킨다: 다른 대분류의 품목을 고르면 대분류도 따라간다 (filters.js)
+  let grp = "";
+  ({ grp, cat } = scopeRestore({ grp: saved.grp, cat }, CATEGORY_GROUP)); // "": 대분류를 안 골랐으면 전체
   let sel = saved.sel && typeof saved.sel === "object" ? saved.sel : {};
-  if (!catsFor(use).includes(cat)) cat = "";
-  if (cat && grp && catGroupOf(cat) !== grp) cat = "";
-  const inGrp = (c) => !grp || catGroupOf(c) === grp;
-  const inScope = (c) => (cat ? c === cat : (!use || catsFor(use).includes(c)) && inGrp(c));
+  if (!catsFor("").includes(cat)) cat = "";
+  const inGrp = (c) => !grp || catGroupOf(c, CATEGORY_GROUP) === grp;
+  const inScope = (c) => (cat ? c === cat : inGrp(c));
   const setScope = (patch) => {
-    if ("grp" in patch) { grp = patch.grp; cat = ""; sel = sel.install ? { install: sel.install } : {}; catsOpen = false; }
-    if ("use" in patch) { use = patch.use; cat = ""; sel = {}; }
-    if ("cat" in patch) { cat = patch.cat; sel = sel.install ? { install: sel.install } : {}; }
-    saveUiState(pid, { grp, use, cat, sel });
+    const next = scopeAfter({ grp, cat }, patch, CATEGORY_GROUP);
+    if (next.grp !== grp) catsOpen = false;
+    if (next.grp !== grp || next.cat !== cat) sel = sel.install ? { install: sel.install } : {};
+    ({ grp, cat } = next);
+    saveUiState(pid, { grp, cat, sel });
     renderCats(); renderLib();
   };
   const renderCats = () => {
-    // 용도를 고르면 그 공간에 어울리는 품목만 남는다. 다시 누르면 전체로
-    const ask = document.getElementById("ask");
-    ask.innerHTML = `<p class="ask-q">이 공간을 어떤 용도로 쓰실 건가요?</p><div class="chips use-chips">${USES.map((k) => `<button class="chip ${use === k ? "on" : ""}" data-use="${esc(k)}" aria-pressed="${use === k}">${esc(USE[k])}</button>`).join("")}</div>`;
-    ask.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => setScope({ use: use === b.dataset.use ? "" : b.dataset.use })));
-    // 대분류 타일: 그 분류 안의 모델 수. 다시 누르면 전체로
-    const famN = (g) => shop.filter((f) => catGroupOf(f.category) === g && (!use || catsFor(use).includes(f.category))).length;
+    // 대분류 타일: 다시 누르면 전체로. 파는 품목이 하나도 없는 분류는 누를 수 없다
+    const sold = catsFor("");
     const gp = document.getElementById("grpPick");
-    gp.innerHTML = `<div class="grp-grid" role="group" aria-label="가전 대분류">${CATEGORY_GROUP.map(([k, label]) => { const n = famN(k); return `<button class="grp ${grp === k ? "on" : ""}" data-grp="${k}" aria-pressed="${grp === k}" ${n ? "" : "disabled"}>${GRP_ICON[k] || ""}<b>${esc(label)}</b><span>${n}</span></button>`; }).join("")}</div>`;
+    gp.innerHTML = `<div class="grp-grid" role="group" aria-label="가전 대분류">${CATEGORY_GROUP.map(([k, label, cs]) => `<button class="grp ${grp === k ? "on" : ""}" data-grp="${k}" aria-pressed="${grp === k}" ${cs.some((c) => sold.includes(c)) ? "" : "disabled"}>${GRP_ICON[k] || ""}<b>${esc(label)}</b></button>`).join("")}</div>`;
     gp.querySelectorAll("[data-grp]").forEach((b) => (b.onclick = () => setScope({ grp: grp === b.dataset.grp ? "" : b.dataset.grp })));
     document.getElementById("catRow").hidden = !grp;
-    const inG = catsFor(use || "").filter(inGrp);
+    const inG = sold.filter(inGrp);
     document.getElementById("cats").innerHTML = (grp ? `<button class="chip ${cat ? "" : "on"}" data-cat="" aria-pressed="${!cat}">전체</button>` : "") + inG.map((c) => `<button class="chip ${cat === c ? "on" : ""}" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc(CATEGORY[c] || c)}</button>`).join("");
     document.querySelectorAll("#cats [data-cat]").forEach((b) => (b.onclick = () => setScope({ cat: cat === b.dataset.cat ? "" : b.dataset.cat })));
     syncCatsMore();
@@ -1114,7 +1106,7 @@ export async function customer(pid) {
     const box = document.getElementById("sugg");
     box.hidden = !suggReady;
     // 들어가는 제품이 없으면 "없어요"로 끝내지 않고 다음에 볼 종류를 바로 고르게 한다
-    const nextCats = catsFor(use || "").filter((c) => c !== cat).slice(0, 3);
+    const nextCats = catsFor("").filter((c) => c !== cat).slice(0, 3);
     box.innerHTML = suggItems.length ? `<div class="sugg-head"><h3>이 집에 들어가는 제품</h3><button class="ghost small" id="askBot">하우니에게 묻기</button></div>
       <ul>${suggItems.map((it) => {
         const f = familyOf(it.sku), v = f?.variants.find((x) => x.sku === it.sku) || {};
@@ -1157,8 +1149,9 @@ export async function customer(pid) {
   const filterState = () => ({ cat, sel, budget, fW: fWEl.value, fH: fHEl.value, q: qEl.value.trim() });
   const setFilterState = (st) => {
     const catChanged = st.cat !== cat;
-    cat = st.cat; if (cat && grp && catGroupOf(cat) !== grp) grp = catGroupOf(cat); sel = st.sel; budget = st.budget; fWEl.value = st.fW; fHEl.value = st.fH; qEl.value = st.q;
-    saveUiState(pid, { cat, sel });
+    ({ grp, cat } = scopeAfter({ grp, cat }, { cat: st.cat }, CATEGORY_GROUP));
+    sel = st.sel; budget = st.budget; fWEl.value = st.fW; fHEl.value = st.fH; qEl.value = st.q;
+    saveUiState(pid, { grp, cat, sel });
     if (catChanged) renderCats();
     renderLib();
   };
@@ -1202,7 +1195,7 @@ export async function customer(pid) {
     box.hidden = ps.length < 2;
     if (box.hidden) { budget = null; return; }
     scale = priceScale(ps);
-    const key = `${cat}|${use}`;
+    const key = `${cat}|${grp}`;
     if (key !== budgetScope) { budgetScope = key; budget = null; } // 종류가 바뀌면 그 종류의 전체 범위로
     for (const r of [pLo, pHi]) Object.assign(r, { min: scale.lo, max: scale.hi, step: scale.step });
     // 끝에 닿아 있던 손잡이는 범위가 바뀌어도 끝에 둔다 (그쪽은 제한이 없다는 뜻이니까)
