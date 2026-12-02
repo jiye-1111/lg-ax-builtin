@@ -2,6 +2,19 @@
 
 단계가 끝날 때마다 아래 열 가지를 적는다. 계획은 [PLAN.md](PLAN.md), 규칙은 [RULES.md](RULES.md).
 
+## 2026-12-02 · Phase 3 (레이아웃 확장 + 기본 조합 추천)
+
+1. 구현: 코너·마주 보는 벽 찾기, 일자·ㄱ자·ㄷ자·11자·일자+아일랜드 후보, 벽마다 맡는 기능(roles)·코너 자리 비우기·코너에서 시작하는 첫 작업대(lead), 후보를 사본에 실제로 채워 판정, 점수(계산 가능한 지표만), 구조 서명으로 중복 제거, 최대 4개(균형·수납·작업 공간·개방감), 미리보기·적용(독립 설계안, 임시 id → 저장 id).
+2. 바꾼 파일: 새로 `core/service_layouts.py`, `recommender/layout_score.py`, `tests/unit/test_layout_score.py`, `tests/integration/test_layouts_api.py`. 고침 `recommender/autofill.py`(코너 끝·lead), `core/service_assembly.py`(벽별 spec), `core/service_runs.py`(미리보기 id가 여러 벽에서 겹치지 않게), `core/service.py`, `api/main.py`, `data/rules/builtin_layout.json`(평가 기본값·가중치), 문서.
+3. 다시 쓴 코드: 일자형 자동 채움 전부, 벽면 세트·판정, 가전 후보, 정면도 좌표.
+4. 테스트: `test_layout_score.py`, `test_autofill.py`, `test_assembly.py`, `test_layouts_api.py`, `test_assembly_api.py`, `test_runs_api.py`, `test_hauni_kitchen.py` → 54 passed. 실제 스캔 샘플: 후보 14개 시도, 유효 7개, 추천 4개(일자 균형형, ㄱ자 수납 중심형, 일자 반대쪽 작업 공간 중심형, 일자+아일랜드 개방감 중심형). 로컬 브라우저에서 ㄱ자 조합 적용 결과 확인.
+5. 안 된 것: 반도형, 코너장(코너 안 데드 스페이스를 쓰는 장)·코너 상부장, 레이아웃별 팬트리 배치, 추천 사이드바 화면(Phase 4).
+6. 확인된 문제: 코너 상부는 비어 있다(옆 벽 상부장 깊이만큼만 차고 나머지 235 mm 빈칸). 긴 벽은 수납장이 많이 생겨 '개방감' 기준이 장 수뿐이라 거칠다.
+7. 공식 기준 확인 필요: 없음(새로 쓴 공식 값 없음). 작업 삼각형·통로 폭은 권장값.
+8. 임의로 정한 값: `triangle_*`, `prep_target`, `galley_aisle_min`, `island_aisle_min`, `island_w/d`, 코너 판정 0.3 m, 최소 벽 구간 1.8 m.
+9. 기존 기능 영향: 편집기 미리보기 id는 한 벽만 쓸 때 예전과 같다(`run_new`, `newN`). 조합 적용은 그 조합이 쓰는 벽 세트만 바꾼다.
+10. 다음: Phase 4 추천 조합 사이드바(카드·미리보기·적용), 벽면/모듈 선택, 잠금, 재질 일괄 변경.
+
 ## 2026-12-02 · Phase 0 ~ 2 (일자형 벽 자동 채움)
 
 ### 1. 구현한 것

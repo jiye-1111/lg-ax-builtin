@@ -86,7 +86,8 @@ def _plan_side(c: dict, z: dict, a: float, b: float, side: str, ends: dict) -> d
         return {"ok": False, "issues": [{"code": "no_room", "level": "no",
                                          "label": f"이 벽 빈 구간({round(b - a):,} mm)에 키큰장·싱크·조리기기·작업대를 다 놓으려면 {round(-rem):,} mm가 더 필요해요"}]}
     smin = rule("storage_min_w")
-    landing = min(rule("landing_w"), rem) if talls and rem >= smin else 0.0
+    # 키큰장 옆, 또는 코너에서 시작하는 줄(lead)은 첫 작업대를 먼저 둔다 (코너 바로 옆에 조리기기·싱크를 붙이지 않게)
+    landing = min(rule("landing_w"), rem) if (talls or c.get("lead")) and rem >= smin else 0.0
     tail = rem - landing
     prep = prep_min
     if 0.5 < tail < smin:  # 짧은 나머지는 손질 작업대(없으면 첫 작업대)를 넓힌다
@@ -220,9 +221,11 @@ def fill_wall(c: dict) -> dict:
     if not z["base"]:
         return {**empty, "span": None, "ends": None, "issues": [{"code": "no_room", "level": "no", "label": "이 벽에는 장을 둘 빈 구간이 없어요"}]}
     a, b = max(z["base"], key=lambda s: (s[1] - s[0], -s[0]))
-    want = c.get("ends") or {}
-    ends = {"l": "wall" if a < 0.5 and want.get("l", "wall") == "wall" else "open",
-            "r": "wall" if b > L - 0.5 and want.get("r", "wall") == "wall" else "open"}
+    # 끝: wall(옆 벽 → 틈막이판) · corner(옆 벽 장과 이어지는 코너 → 아무것도 안 붙임) · open(문·창 쪽 → 측면 마감판)
+    # 코너 쪽은 옆 벽 장 깊이만큼 비워 둔 채(corner_mm, 부르는 쪽이 장애물로 넣는다) 그 자리에서 시작한다
+    want, cm = c.get("ends") or {}, c.get("corner_mm") or {}
+    ends = {"l": want.get("l", "wall") if a <= cm.get("l", 0) + 0.5 else "open",
+            "r": want.get("r", "wall") if b >= L - cm.get("r", 0) - 0.5 else "open"}
     sides = [c["tall_side"]] if c.get("tall_side") in ("l", "r") else ["l", "r"]
     best, fails = None, []
     for side in sides:

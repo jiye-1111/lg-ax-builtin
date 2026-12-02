@@ -14,7 +14,22 @@
     "upper_h_max": {"value": 1000, "basis": "천장에 맞춰 상부장을 키울 수 있는 최대 높이 (설계 기본값)"},
     "counter_thk": {"value": 30, "basis": "상판 두께 (cabinet.BASE2와 같은 값)"},
     "counter_overhang": {"value": 20, "basis": "상판이 장 앞으로 나오는 길이 (cabinet.js OVERHANG와 같은 값)"},
-    "counter_slab_max": {"value": 3000, "basis": "상판 한 장 최대 길이. 넘으면 장 경계에서 이음부를 둔다 (설계 기본값, 실제 자재 규격은 확인 필요)"}
+    "counter_slab_max": {"value": 3000, "basis": "상판 한 장 최대 길이. 넘으면 장 경계에서 이음부를 둔다 (설계 기본값, 실제 자재 규격은 확인 필요)"},
+    "triangle_leg_min": {"value": 1200, "basis": "냉장고·싱크·조리기기 사이 한 변 최소 (흔히 쓰는 작업 삼각형 권장값, 공식 기준 아님)"},
+    "triangle_leg_max": {"value": 2700, "basis": "작업 삼각형 한 변 최대 (권장값, 공식 기준 아님)"},
+    "triangle_total_max": {"value": 7900, "basis": "작업 삼각형 세 변 합 최대 (권장값, 공식 기준 아님)"},
+    "prep_target": {"value": 2400, "basis": "싱크·조리기기 밖 작업대를 이만큼 두면 작업대 점수 만점 (설계 기본값)"},
+    "galley_aisle_min": {"value": 1200, "basis": "11자 주방 마주 보는 장 사이 통로 최소 (설계 기본값)"},
+    "island_aisle_min": {"value": 1000, "basis": "아일랜드 둘레 통로 최소 (설계 기본값, fit-rules의 보행 통로 600보다 넉넉히)"},
+    "island_w": {"value": 1800, "basis": "수납형 아일랜드 기본 폭 (island 프리셋)"},
+    "island_d": {"value": 900, "basis": "수납형 아일랜드 기본 깊이 (island 프리셋)"}
+  },
+  "score_weights": {
+    "flow": {"value": 35, "basis": "작업 동선 (요청서 초기 가중치)"},
+    "counter": {"value": 20, "basis": "작업대 활용성"},
+    "storage": {"value": 20, "basis": "수납 효율"},
+    "keep": {"value": 15, "basis": "기존 설비·구조 유지 (설비 위치를 모르면 계산하지 않는다)"},
+    "design": {"value": 10, "basis": "디자인 일체감 (채움률·앞선)"}
   },
   "recommend": [
     {"id": "dw_next_to_sink", "label": "식기세척기는 싱크 바로 옆", "basis": "세척존 동선 (일반 설계 권장)", "applies": "straight"},

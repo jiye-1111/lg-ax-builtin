@@ -153,7 +153,8 @@ class RunMixin:
         if not rid and absolute and any(r["wall_id"] == spec["wall_id"] for r in runs):
             raise self._invalid("이 벽에는 이미 맞춤가구가 있어요. 그 벽을 다시 눌러 불러온 뒤 고쳐 주세요")
         if not rid:
-            rid = self.db.next_id("run") if commit else "run_new"
+            # 미리보기 id: 한 사본에 여러 벽을 채워 볼 때(ㄱ·ㄷ자 후보) 겹치지 않게 뒤에 번호를 붙인다
+            rid = self.db.next_id("run") if commit else _fresh("run_new", {r["run_id"] for r in runs})
         self._kitchen_apply(p, spec.get("kitchen"))
         wall = self._wall_info(room, spec["wall_id"], p)
         fr = frame(wall)
@@ -172,7 +173,7 @@ class RunMixin:
                     mid = old["placement_id"]
                 else:
                     n += 1
-                    mid = self.db.next_id("pl") if commit else f"new{n}"
+                    mid = self.db.next_id("pl") if commit else _fresh(f"new{n}", by_id.keys() | cfgs.keys())
                 row = {"id": mid, "gap_mm": max(0, round(float(m.get("gap_mm", 0) or 0)))}
                 if absolute:
                     row["s_mm"] = None if m.get("s_mm") is None else round(float(m["s_mm"]), 1)
@@ -712,6 +713,16 @@ class RunMixin:
         if run is None:
             raise self._invalid(f"없는 세트: {run_id}")
         return self._run_report(room, p, run, self._wall_info(room, run["wall_id"], p), [])
+
+
+def _fresh(base: str, used) -> str:
+    """미리보기 id: 이미 쓴 것이면 base_2, base_3 … (처음 하나는 예전과 같은 이름)."""
+    if base not in used:
+        return base
+    i = 2
+    while f"{base}_{i}" in used:
+        i += 1
+    return f"{base}_{i}"
 
 
 def _cut(seg: tuple, hole: tuple) -> list[list[float]]:

@@ -17,6 +17,7 @@ from recommender.runs import TIERS, WALL_GAP_MM, frame, from_s, layout
 PLINTH_T_MM = 18  # 걸레받이 판 두께 (cabinet.js PANEL과 같은 값)
 APP_SLOTS = {"fridge": ("refrigerator", "bay_fridge"), "dishwasher": ("dishwasher", "bay_dishwasher"),
              "cooktop": ("cooktop", "bay_cooktop")}
+ROLES = ("tall", "sink", "dishwasher", "cooktop")
 SLOT_KIND = {"fridge": "fridge", "dishwasher": "dishwasher", "cooktop": "cooktop_base"}
 
 
@@ -53,8 +54,12 @@ class AssemblyMixin:
         return item
 
     def _asm_ctx(self, room, p: dict, wall_id: str, apps: dict, tall_side: str | None, skip: set,
-                 ends: dict | None = None) -> tuple[dict, dict]:
-        ends = ends or {}
+                 ends: dict | None = None, spec: dict | None = None) -> tuple[dict, dict]:
+        """spec: 이 벽이 맡을 기능(roles: tall·sink·dishwasher·cooktop, 없으면 전부), 코너(corner: {l|r: 옆 벽 장이 차지한 mm}),
+        코너에서 시작하는 줄이면 lead. 여러 벽 레이아웃(ㄱ·ㄷ·11자)은 벽마다 이 spec으로 나눠 채운다."""
+        ends, spec = ends or {}, spec or {}
+        roles = set(spec.get("roles") or ROLES)
+        corner = spec.get("corner") or {}
         wall = self._wall_info(room, wall_id, p)
         fr = frame(wall)
         lay = layout(wall, {"start_mm": {"base": 0, "wall": 0}, "rows": {}}, {})
@@ -62,14 +67,18 @@ class AssemblyMixin:
                      for x in self._wall_things(p, fr, lay, skip) if x.get("in_cab") not in skip]
         ceil = wall.get("ceiling") or {}
         talls = [self._asm_item(f"fridge{i + 1}", "bay_fridge", f.get("sku"), bool(f.get("recommended")), ends.get(f"fridge{i + 1}"))
-                 for i, f in enumerate(apps.get("fridges") or []) if f]
-        base = {"sink": self._asm_item("sink", "sink_800", None, False)}
+                 for i, f in enumerate(apps.get("fridges") or []) if f] if "tall" in roles else []
+        base = {"sink": self._asm_item("sink", "sink_800", None, False)} if "sink" in roles else {}
         for key in ("dishwasher", "cooktop"):
             a = apps.get(key)
-            if a is not None:
+            if a is not None and key in roles:
                 base[key] = self._asm_item(key, APP_SLOTS[key][1], a.get("sku"), bool(a.get("recommended")), ends.get(key))
-        ctx = {"length_mm": lay["length_mm"], "openings": lay["openings"], "obstacles": obstacles,
-               "ends": {"l": "wall" if fr["left"] > 0 else "open", "r": "wall" if fr["right"] > 0 else "open"},
+        L = lay["length_mm"]
+        for side, mm in corner.items():  # 코너: 옆 벽 장이 차지한 자리는 바닥부터 천장까지 비운다
+            obstacles.append({"s0": 0 if side == "l" else L - mm, "s1": mm if side == "l" else L, "y0": 0, "y1": 4000})
+        ctx = {"length_mm": L, "openings": lay["openings"], "obstacles": obstacles,
+               "ends": {s: "corner" if s in corner else "wall" if fr["left" if s == "l" else "right"] > 0 else "open" for s in ("l", "r")},
+               "corner_mm": corner, "lead": bool(spec.get("lead")),
                "ceiling": {"mm": ceil.get("mm"), "ok": bool(ceil.get("ok"))}, "tall": talls, "base": base, "tall_side": tall_side}
         return ctx, wall
 
@@ -181,20 +190,21 @@ class AssemblyMixin:
                 "size_m": [round((s1 - s0) / 1000, 4), round(h / 1000, 4), round(depth / 1000, 4)], "base_m": round(y0 / 1000, 4)}
 
     # ---- 벽 하나 자동 채움 ----
-    def _asm_fill(self, room, p: dict, wall_id: str, apps: dict | None, tall_side: str | None, commit: bool) -> dict:
+    def _asm_fill(self, room, p: dict, wall_id: str, apps: dict | None, tall_side: str | None, commit: bool,
+                  spec: dict | None = None) -> dict:
         asm = self._asm(p)
         old = next((r for r in self._runs(p) if r["wall_id"] == wall_id), None)
         old_ar = next((r for r in (asm or {}).get("runs", []) if old and r["run_id"] == old["run_id"]), None)
         if apps is None:
             apps = (old_ar or {}).get("apps") or self._asm_default_apps()
         skip = {r["id"] for t in TIERS for r in old["rows"][t]} if old else set()
-        ctx, wall = self._asm_ctx(room, p, wall_id, apps, tall_side, skip)
+        ctx, wall = self._asm_ctx(room, p, wall_id, apps, tall_side, skip, spec=spec)
         plan = fill_wall(ctx)
         # 가전 장에 측면 마감판이 붙으면 외경이 그만큼 커진다: 그 폭으로 한 번 더 채운다 (같은 쪽·같은 순서)
         ends = {m["key"]: {f"end_{s}": 18 for s in ("l", "r") if m.get(f"end_{s}")} for m in plan["modules"]
                 if m["kind"] in KINDS and KINDS[m["kind"]].get("host") and (m.get("end_l") or m.get("end_r"))}
         if plan["ok"] and ends:
-            ctx, wall = self._asm_ctx(room, p, wall_id, apps, plan["tall_side"], skip, ends)
+            ctx, wall = self._asm_ctx(room, p, wall_id, apps, plan["tall_side"], skip, ends, spec)
             plan = fill_wall(ctx)
         if not plan["ok"]:
             return {"ok": False, "plan": plan, "apps": apps}
@@ -215,6 +225,7 @@ class AssemblyMixin:
             p["scene_state"]["kitchen_assembly"] = asm
         wr = wall_run(rid, wall_id, plan, keys)
         wr["apps"] = apps
+        wr["fill_spec"] = spec
         asm["runs"] = [r for r in asm["runs"] if r["run_id"] != rid] + [wr]
         self._asm_refresh(room, p)
         run = next(r for r in self._runs(p) if r["run_id"] == rid)
@@ -262,11 +273,11 @@ class AssemblyMixin:
             apps[kind] = new
         before = {c["module_id"]: c["w"] for c in ar["cabinets"]}
         p = p0 if commit else copy.deepcopy(p0)
-        out = self._asm_fill(room, p, ar["wall_id"], apps, ar.get("tall_side"), commit)
+        out = self._asm_fill(room, p, ar["wall_id"], apps, ar.get("tall_side"), commit, ar.get("fill_spec"))
         if not out["ok"]:
             other = "r" if ar.get("tall_side") == "l" else "l"
             q = copy.deepcopy(p0)
-            alt = self._asm_fill(room, q, ar["wall_id"], apps, other, False)
+            alt = self._asm_fill(room, q, ar["wall_id"], apps, other, False, ar.get("fill_spec"))
             return {"ok": False, "kept": True, "plan": out["plan"],
                     "alternative": {"tall_side": other, "plan": alt["plan"], "scene_state": q["scene_state"]} if alt["ok"] else None}
         after = {m["key"]: m["w"] for m in out["plan"]["modules"]}

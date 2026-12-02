@@ -1000,6 +1000,49 @@ def confirm_autofill(pid: str, body: AutofillIn, s: Service = S):
     return s.assembly_autofill(pid, body.model_dump(), commit=True)
 
 
+class CandWallIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    wall_id: str = Field(max_length=40)
+    roles: list[Literal["tall", "sink", "dishwasher", "cooktop"]] = Field(max_length=4)
+    tall_side: Optional[Literal["l", "r"]] = None
+    corner: dict[Literal["l", "r"], float] = Field(default_factory=dict)
+    lead: bool = False
+
+
+class CandSpecIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    layout: Literal["straight", "l", "u", "galley", "island"]
+    walls: list[CandWallIn] = Field(min_length=1, max_length=3)
+    island: bool = False
+    aisle_mm: Optional[float] = None
+
+
+class CandApplyIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    spec: CandSpecIn
+    apps: Optional[AsmAppsIn] = None
+
+
+class CandsIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    apps: Optional[AsmAppsIn] = None
+
+
+@app.post("/api/projects/{pid}/assembly/candidates")
+def assembly_candidates(pid: str, body: CandsIn, s: Service = S):
+    return s.assembly_candidates(pid, body.apps.model_dump() if body.apps else None)
+
+
+@app.post("/api/projects/{pid}/assembly/candidates/preview")
+def preview_candidate(pid: str, body: CandApplyIn, s: Service = S):
+    return s.assembly_apply_candidate(pid, body.spec.model_dump(exclude_none=True), body.apps.model_dump() if body.apps else None, commit=False)
+
+
+@app.post("/api/projects/{pid}/assembly/candidates/apply")
+def apply_candidate(pid: str, body: CandApplyIn, s: Service = S):
+    return s.assembly_apply_candidate(pid, body.spec.model_dump(exclude_none=True), body.apps.model_dump() if body.apps else None, commit=True)
+
+
 @app.post("/api/projects/{pid}/assembly/swap/preview")
 def preview_swap(pid: str, body: SwapIn, s: Service = S):
     return s.assembly_swap(pid, body.run_id, body.slot_id, body.sku, commit=False)

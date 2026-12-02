@@ -133,6 +133,25 @@ def test_fillers_line_up_with_fronts_and_uppers_carry_their_own():
     assert any(f.get("side") == "r" and f["tier"] == "wall" for f in p["finishes"]["fillers"])
 
 
+def test_corner_end_starts_after_neighbour_run_without_filler_or_panel():
+    # ㄱ자의 조리 벽: 왼쪽 코너 625 mm는 옆 벽 장 자리. 코너 쪽엔 틈막이판·측면 마감 없이 첫 작업대부터
+    c = ctx(length=3000, tall=[], base={"cooktop": dict(COOK)}, ends={"l": "corner", "r": "wall"}, corner_mm={"l": 625},
+            obstacles=[{"s0": 0, "s1": 625, "y0": 0, "y1": 4000}], lead=True, tall_side="l")
+    p = fill_wall(c)
+    assert p["ok"], p["issues"]
+    base = row(p)
+    assert p["ends"]["l"] == "corner"
+    assert base[0]["s0"] == 625 and base[0]["role"] == "storage" and not base[0].get("end_l")
+    assert base[0]["w"] == rule("landing_w")
+    assert base[1]["key"] == "cook"
+    assert base[-1]["role"] == "filler"
+
+
+def test_wall_with_only_sink():
+    p = fill_wall(ctx(length=3000, tall=[], base={"sink": dict(SINK), "dishwasher": dict(DW)}, lead=True))
+    assert p["ok"] and [m["key"] for m in row(p) if m["role"] in ("sink", "dishwasher")] == ["sink", "dw"]
+
+
 def test_unknown_ceiling_is_provisional():
     p = fill_wall(ctx(ceiling={"mm": 2350, "ok": False}))
     assert p["ok"]

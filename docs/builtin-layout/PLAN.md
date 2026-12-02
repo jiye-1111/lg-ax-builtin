@@ -61,6 +61,9 @@ FinishComponent {countertops[{s0, s1, thk, overhang, depth, y0, joints[], cutout
 | `POST /api/projects/{pid}/assembly/autofill` | 확정 |
 | `POST /api/projects/{pid}/assembly/swap/preview` | `{run_id, slot_id, sku}` 가전 교체 후 재조정 미리보기 |
 | `POST /api/projects/{pid}/assembly/swap` | 확정. 안 맞으면 저장하지 않고 까닭과 대안(반대쪽 배치)을 돌려준다 |
+| `POST /api/projects/{pid}/assembly/candidates` | `{apps?}` 이 집 기본 조합 최대 4개 (유형·레이아웃·점수·근거·확인 필요·벽마다 구성). 저장 안 함 |
+| `POST /api/projects/{pid}/assembly/candidates/preview` | `{spec, apps?}` 고른 조합을 사본에 적용한 장면 |
+| `POST /api/projects/{pid}/assembly/candidates/apply` | 확정. 조합이 쓰는 벽의 세트만 바꾸고 독립 설계안으로 저장 |
 
 `apps`를 안 주면 카탈로그 후보 맨 앞 모델(공식 기준 있는 모델 먼저)을 `recommended: true`로 쓴다. 지어낸 모델·가격은 없다.
 
@@ -76,7 +79,7 @@ FinishComponent {countertops[{s0, s1, thk, overhang, depth, y0, joints[], cutout
 | 0 | 기존 코드 분석, 재사용 범위, 위험 | 완료 |
 | 1 | KitchenAssembly·WallRun·CabinetModule·ApplianceSlot·FinishComponent, 파라메트릭 가변 모듈(폭 → 문짝 수), 연속 상판·걸레받이 계산 | 완료 |
 | 2 | 일자형 벽 자동 채움, 천장 마감, 틈막이판·측면 마감, 가전 교체 재조정, 편집기 버튼, 연속 상판 3D | 완료 (검증은 PROGRESS) |
-| 3 | ㄱ·ㄷ·11자·아일랜드·반도형, 코너 연결, 후보 평가(동선 35·작업대 20·수납 20·구조 유지 15·디자인 10), 기본 조합 3~4개, 중복 제거 | 다음 |
+| 3 | ㄱ·ㄷ·11자·아일랜드, 코너 연결, 후보 평가(동선 35·작업대 20·수납 20·구조 유지 15·디자인 10), 기본 조합 3~4개, 중복 제거 (반도형은 다음) | 엔진·API 완료 |
 | 4 | 추천 조합 사이드바, 미리보기·독립 저장, 벽면/모듈 선택 계층, 벽면 단위 재질, 잠금, 실행 취소(트랜잭션) | |
 | 5 | 레퍼런스 분석 스키마·모델 분리·캐싱, 우리 집 구조로 변환, 하우니 명령 | 레퍼런스 사진 5장 필요 |
 | 6 | 통합 검증·회귀·성능 | |
