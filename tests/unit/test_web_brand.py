@@ -83,8 +83,8 @@ def test_product_detail_and_filters():
     # 필터: 폭, 높이 + 단계별 옵션(설치 방식 → 종류 → … → 색상)
     for f in ('id="fW"', 'id="fH"', 'id="steps"', "optionSteps("):
         assert f in js
-    # 먼저 공간 용도를 묻고, 그 용도에 맞는 가전 종류를 보여 준다
-    assert 'id="ask"' in js and "이 공간을 어떤 용도로 쓰실 건가요?" in js
+    # 먼저 대분류(주방·세탁…)를 고르고 그 안의 품목을 고른다. 용도 질문은 대분류와 겹쳐서 뺐다 (지예, 2026-12-02)
+    assert 'id="grpPick"' in js and 'id="ask"' not in js and "이 공간을 어떤 용도로 쓰실 건가요?" not in js
     assert "놓는 곳" not in js and "빌트인 느낌" not in js
     # LGE.COM에서 파는 제품만 목록에 나온다 (판매 상태를 화면에 따로 적지는 않는다)
     assert "f.variants.filter(sellable)" in js and 'id="fSale"' not in js and "판매 상태" not in js

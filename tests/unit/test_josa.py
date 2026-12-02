@@ -16,7 +16,7 @@ def josa(cases):
 import {{ josa }} from {json.dumps(JS.as_uri())};
 console.log(JSON.stringify({json.dumps(cases)}.map(([w, p]) => josa(w, p))));
 """
-    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
     return json.loads(r.stdout)
 
 
