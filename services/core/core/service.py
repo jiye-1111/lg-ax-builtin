@@ -259,7 +259,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         """
         from worker.plan_room import room_from_plan
 
-        from .plan_read import PlanReadError, read_plan
+        from .plan_read import PlanReadError, read_plan_cached
 
         ext = Path(filename).suffix.lower()
         if ext not in self.FLOORPLAN_TYPES:
@@ -271,7 +271,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             raise Invalid(f"집 이름은 {HOME_NAME_MAX}자까지 쓸 수 있어요")
         name = name or Path(filename).stem.strip()[:HOME_NAME_MAX] or None
         try:
-            plan = (reader or self.plan_reader or read_plan)(data, self.FLOORPLAN_TYPES[ext], Path(filename).name)
+            plan = (reader or self.plan_reader or read_plan_cached)(data, self.FLOORPLAN_TYPES[ext], Path(filename).name)
             room = room_from_plan(plan)
         except (PlanReadError, ValueError) as e:
             raise Invalid(str(e)) from e
@@ -513,7 +513,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         return w.model_dump()
 
     # ---- 도면 (선택) ----
-    plan_reader = None  # 도면 읽는 함수를 바꿔 끼울 때 (테스트). 없으면 core.plan_read.read_plan
+    plan_reader = None  # 도면 읽는 함수를 바꿔 끼울 때 (테스트). 없으면 core.plan_read.read_plan_cached
     FLOORPLAN_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                        ".webp": "image/webp", ".pdf": "application/pdf"}
 
@@ -542,14 +542,14 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         """
         from worker.plan_room import corrections, room_from_plan
 
-        from .plan_read import PlanReadError, read_plan
+        from .plan_read import PlanReadError, read_plan_cached
 
         p = self.get_project(pid)
         fp = p.get("floorplan")
         if not fp or p["scan"].get("source") == "floorplan_image":
             return p
         try:
-            plan = room_from_plan((reader or self.plan_reader or read_plan)((self.root / fp["file"]).read_bytes(), fp["content_type"], fp["name"]))
+            plan = room_from_plan((reader or self.plan_reader or read_plan_cached)((self.root / fp["file"]).read_bytes(), fp["content_type"], fp["name"]))
         except (PlanReadError, ValueError) as e:
             p["floorplan"] = {**fp, "applied": None, "note": str(e)}
             return self._save_project(p)

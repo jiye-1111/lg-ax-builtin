@@ -822,6 +822,13 @@ table.techs td { vertical-align: middle; }
 .sample { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 12px; text-align: left; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: none; transition: transform .15s var(--ease), box-shadow .15s var(--ease), border-color .15s; }
 .sample:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--lg); box-shadow: var(--shadow-sheet); background: var(--sheet); }
 .sample.busy { opacity: .6; }
+/* 오래 걸리는 일: 예상 시간 대신 빙글 도는 원 */
+.spin { display: inline-block; flex: none; width: 1.1em; height: 1.1em; margin-right: .55em; vertical-align: -.2em; border-radius: 50%; border: 2.5px solid rgb(165 0 52 / .16); border-top-color: var(--lg); animation: spin .8s linear infinite; }
+.primary .spin { border-color: rgb(255 255 255 / .32); border-top-color: #fff; }
+button.busy:disabled { opacity: 1; cursor: progress; }
+.drop.busy { display: flex !important; align-items: center; justify-content: center; color: var(--lg); border-style: solid; border-color: rgb(165 0 52 / .35); background: #fdf5f7; cursor: progress !important; pointer-events: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 .sample b { padding: 0 4px; font-size: 14px; font-weight: 600; line-height: 1.35; }
 .sample-img { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 11px; background: var(--drafting); }
 .sample-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -845,8 +852,15 @@ table.techs td { vertical-align: middle; }
   .slot { min-height: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; }
   .samples { grid-template-columns: 1fr 1fr; }
 }
-/* 최근에 만든 집: 하우니로 시작 (직접 놓지 않고 하우니와 고르기) */
-.proj-hauni { display: inline-flex; align-items: center; gap: 5px; margin: -6px 12px 12px; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-  color: var(--lg); background: var(--lg-soft); text-decoration: none; width: fit-content; }
-.proj-hauni:hover { background: #f3d9e0; }
-.proj-hauni .ic { width: 15px; height: 15px; margin: 0; }
+/* 최근에 만든 집: 하우니로 시작은 제목 옆 버튼 하나. 누르면 집을 고른다 */
+.recent-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.recent-head h2 { margin: 0; }
+.hauni-start { background: var(--sheet); color: var(--ink); border-color: var(--line); padding: 8px 16px 8px 13px; font-size: var(--t-sm); }
+.hauni-start:hover, .hauni-start[aria-pressed="true"] { background: var(--sheet); border-color: var(--ink); }
+.hauni-start .ic { width: 17px; height: 17px; margin: 0; color: var(--lg); }
+.pick-note { margin: -4px 0 14px; font-size: var(--t-sm); color: var(--ink); }
+.pick-note .link { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--graphite); font-size: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; box-shadow: none; }
+.pick-note .link:hover { color: var(--ink); background: none; }
+.picking .proj { cursor: pointer; }
+.picking .proj:hover { box-shadow: 0 0 0 2px var(--ink), var(--shadow-float); }
+.picking .proj-del { display: none; }
