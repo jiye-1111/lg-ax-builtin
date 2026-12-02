@@ -63,10 +63,10 @@ def score(m: dict, maxima: dict) -> dict:
 
 
 def signature(c: dict) -> tuple:
-    """후보 구조 서명: 레이아웃 · 쓰는 벽 · 벽마다 맡은 기능 · 키큰장 쪽 · 아일랜드. 색만 다른 조합은 같은 서명이다."""
+    """후보 구조 서명: 레이아웃 · 쓰는 벽 · 벽마다 맡은 기능 · 키큰장 쪽 · 아일랜드 · 팬트리. 색만 다른 조합은 같은 서명이다."""
     walls = tuple(sorted((w["wall_id"], tuple(sorted(w["roles"])), w.get("tall_side") if "tall" in w["roles"] else None)
                          for w in c["walls"]))
-    return (c["layout"], walls, bool(c.get("island")))
+    return (c["layout"], walls, bool(c.get("island")), bool(c.get("pantry")))
 
 
 PICK = (("balanced", "균형형", lambda c: (c["score"]["total"] or 0,)),

@@ -9,16 +9,17 @@ from __future__ import annotations
 
 import copy
 
-from recommender.assembly import COUNTER_ROLES, ROLE_OF_KIND, SCHEMA_VERSION, finishes, migrate, new_assembly, wall_run
+from recommender.assembly import (COUNTER_ROLES, ROLE_OF_KIND, SCHEMA_VERSION, doors_for, finishes, migrate, new_assembly, rule,
+                                  wall_run)
 from recommender.autofill import fill_wall
 from recommender.cabinet import KINDS
-from recommender.runs import TIERS, WALL_GAP_MM, frame, from_s, layout
+from recommender.runs import TIERS, WALL_GAP_MM, frame, from_s, layout, to_s
 
 PLINTH_T_MM = 18  # 걸레받이 판 두께 (cabinet.js PANEL과 같은 값)
 APP_SLOTS = {"fridge": ("refrigerator", "bay_fridge"), "dishwasher": ("dishwasher", "bay_dishwasher"),
              "cooktop": ("cooktop", "bay_cooktop")}
 ROLES = ("tall", "sink", "dishwasher", "cooktop")
-SLOT_KIND = {"fridge": "fridge", "dishwasher": "dishwasher", "cooktop": "cooktop_base"}
+SLOT_KIND = {"fridge": "fridge", "dishwasher": "dishwasher", "cooktop": "cooktop_base", "oven": "oven_tall"}
 
 
 class AssemblyMixin:
@@ -68,19 +69,55 @@ class AssemblyMixin:
         ceil = wall.get("ceiling") or {}
         talls = [self._asm_item(f"fridge{i + 1}", "bay_fridge", f.get("sku"), bool(f.get("recommended")), ends.get(f"fridge{i + 1}"))
                  for i, f in enumerate(apps.get("fridges") or []) if f] if "tall" in roles else []
+        if "tall" in roles:  # 키큰장 블록: 냉장고 → 팬트리(냉장고 옆) → 오븐장
+            if apps.get("pantry"):
+                talls.append(self._asm_item("pantry", "tall_pantry", None, False, ends.get("pantry")))
+            if (apps.get("oven") or {}).get("sku"):
+                talls.append(self._asm_item("oven", "bay_oven", apps["oven"]["sku"], bool(apps["oven"].get("recommended")), ends.get("oven")))
         base = {"sink": self._asm_item("sink", "sink_800", None, False)} if "sink" in roles else {}
         for key in ("dishwasher", "cooktop"):
             a = apps.get(key)
             if a is not None and key in roles:
                 base[key] = self._asm_item(key, APP_SLOTS[key][1], a.get("sku"), bool(a.get("recommended")), ends.get(key))
         L = lay["length_mm"]
+        obstacles += self._door_sweeps(room, p, wall_id, fr, L)
         for side, mm in corner.items():  # 코너: 옆 벽 장이 차지한 자리는 바닥부터 천장까지 비운다
+            obstacles.append({"s0": 0 if side == "l" else L - mm, "s1": mm if side == "l" else L, "y0": 0, "y1": 4000})
+        for side, mm in (spec.get("reserve") or {}).items():  # 반도형 아일랜드가 벽에 붙을 자리 (그 끝은 열린 끝으로 본다)
             obstacles.append({"s0": 0 if side == "l" else L - mm, "s1": mm if side == "l" else L, "y0": 0, "y1": 4000})
         ctx = {"length_mm": L, "openings": lay["openings"], "obstacles": obstacles,
                "ends": {s: "corner" if s in corner else "wall" if fr["left" if s == "l" else "right"] > 0 else "open" for s in ("l", "r")},
                "corner_mm": corner, "lead": bool(spec.get("lead")),
                "ceiling": {"mm": ceil.get("mm"), "ok": bool(ceil.get("ok"))}, "tall": talls, "base": base, "tall_side": tall_side}
         return ctx, wall
+
+    def _door_sweeps(self, room, p: dict, wall_id: str, fr: dict, L: float) -> list[dict]:
+        """다른 벽 문이 열리는 자리(문 폭 × 문 폭, 방 안쪽으로 연다고 보수적으로 가정)가 이 벽 장 깊이 안에 들어오면 그 구간을 비운다.
+        자리를 다 놓은 뒤 판정(door_blocked)에서 걸리기 전에 처음부터 피한다."""
+        out, depth = [], WALL_GAP_MM + 600 + 20
+        for o in room.openings:
+            if o.wall_id == wall_id or o.type not in ("door", "opening"):
+                continue
+            try:
+                ofr = frame(self._wall_info(room, o.wall_id, p))
+            except Exception:
+                continue
+            w = room.wall(o.wall_id)
+            L0 = ((w.end[0] - w.start[0]) ** 2 + (w.end[1] - w.start[1]) ** 2) ** 0.5 or 1e-9
+            u = ((w.end[0] - w.start[0]) / L0, (w.end[1] - w.start[1]) / L0)
+            a = (w.start[0] + u[0] * o.offset_m, w.start[1] + u[1] * o.offset_m)
+            b = (a[0] + u[0] * o.width_m, a[1] + u[1] * o.width_m)
+            # 판정(pose.py 문 앞뒤)과 같게: 벽 면(두께 절반)에서 문짝 폭(최대 0.9 m)만큼, 스캔 여유 0.05 m 더
+            v, r = ofr["v"], ofr["face"] + min(o.width_m, 0.9) + 0.05
+            pts = [a, b, (a[0] + v[0] * r, a[1] + v[1] * r), (b[0] + v[0] * r, b[1] + v[1] * r)]
+            sv = [to_s(fr, q) for q in pts]
+            ss, offs = [x[0] for x in sv], [x[1] for x in sv]
+            if max(offs) < 0 or min(offs) > depth:
+                continue
+            s0, s1 = max(0.0, min(ss)), min(L, max(ss))
+            if s1 - s0 > 1:
+                out.append({"s0": round(s0), "s1": round(s1), "y0": 0, "y1": 2100})
+        return out
 
     @staticmethod
     def _asm_rows(plan: dict, old_ids: dict, old_cabs: dict) -> dict:
@@ -176,8 +213,19 @@ class AssemblyMixin:
                 pl["box"] = self._asm_box(fr, pl["s0"], pl["s1"], WALL_GAP_MM + front - PLINTH_T_MM / 2, PLINTH_T_MM, 0, toe) if toe > 0 else None
             ar["finishes"] = f
             pid_of = {m["key"]: m["placement_id"] for m in mods}
-            live = {m["placement_id"] for m in mods}
-            ar["cabinets"] = [{**c, "placement_id": pid_of.get(c["module_id"])} for c in ar["cabinets"] if pid_of.get(c["module_id"]) in live]
+            # 모듈 목록은 지금 장 자리에서 다시 만든다 (편집기·모듈 편집으로 폭·자리·종류가 바뀌어도 맞게). 잠금·가변 범위는 이어 받는다
+            prev = {c.get("placement_id"): c for c in ar["cabinets"]}
+            cabs = []
+            for m in mods:
+                c = cfgs[m["placement_id"]]
+                old = prev.get(m["placement_id"]) or {}
+                var = old.get("variable", m["role"] in ("storage", "upper") and not KINDS[c["kind"]].get("host"))
+                cabs.append({"module_id": m["key"], "placement_id": m["placement_id"], "type": old.get("type", m["role"]) if old.get("type") in (m["role"], "prep") else m["role"],
+                             "kind": c["kind"], "preset": c.get("preset"), "tier": m["tier"], "s0": m["s0"], "w": m["w"], "h": m["h"], "d": m["d"],
+                             "variable": bool(var), "min_w": old.get("min_w", rule("storage_min_w") if var else m["w"]),
+                             "max_w": old.get("max_w", rule("storage_max_w") if var else m["w"]),
+                             "doors": c["parts"].get("doors"), "locked": bool(old.get("locked")), "fill": m["fill"]})
+            ar["cabinets"] = cabs
             for s in ar["slots"]:
                 s["placement_id"] = pid_of.get(s["module_id"])
             keep.append(ar)
@@ -226,6 +274,9 @@ class AssemblyMixin:
         wr = wall_run(rid, wall_id, plan, keys)
         wr["apps"] = apps
         wr["fill_spec"] = spec
+        locks = {c["placement_id"] for c in (old_ar or {}).get("cabinets", []) if c.get("locked")}
+        for c in wr["cabinets"]:  # 다시 채워도 잠금은 이어 간다
+            c["locked"] = c.get("placement_id") in locks
         asm["runs"] = [r for r in asm["runs"] if r["run_id"] != rid] + [wr]
         self._asm_refresh(room, p)
         run = next(r for r in self._runs(p) if r["run_id"] == rid)
@@ -234,12 +285,17 @@ class AssemblyMixin:
 
     def assembly_autofill(self, pid: str, body: dict, commit: bool) -> dict:
         room = self.get_room(pid)
-        p = self.get_project(pid) if commit else copy.deepcopy(self.get_project(pid))
+        p0 = self.get_project(pid)
+        p = copy.deepcopy(p0)
         out = self._asm_fill(room, p, body["wall_id"], body.get("apps"), body.get("tall_side"), commit)
-        return self._asm_done(pid, p, out, commit)
+        return self._asm_done(pid, p, out, commit, p0)
 
-    def _asm_done(self, pid: str, p: dict, out: dict, commit: bool) -> dict:
+    def _asm_done(self, pid: str, p: dict, out: dict, commit: bool, p0: dict | None = None) -> dict:
         if commit and out["ok"]:
+            if p0 is not None:  # 되돌리기용: 바꾸기 전 장면을 쌓는다 (service_asm_edit)
+                self._asm_remember(p0, p)
+                p0["scene_state"] = p["scene_state"]
+                p = p0
             self._save_project(p)
             res = self._rebuild(pid)
             res["assembly_result"] = out
@@ -272,8 +328,15 @@ class AssemblyMixin:
         else:
             apps[kind] = new
         before = {c["module_id"]: c["w"] for c in ar["cabinets"]}
-        p = p0 if commit else copy.deepcopy(p0)
+        locked = {c["placement_id"]: (c["s0"], c["w"]) for c in ar["cabinets"] if c.get("locked")}
+        p = copy.deepcopy(p0)
         out = self._asm_fill(room, p, ar["wall_id"], apps, ar.get("tall_side"), commit, ar.get("fill_spec"))
+        if out["ok"] and locked:  # 잠근 장이 움직이거나 폭이 바뀌어야 하면 바꾸지 않는다
+            now = {c["placement_id"]: (c["s0"], c["w"]) for r in out["assembly"]["runs"] for c in r["cabinets"]}
+            moved = [i for i, v in locked.items() if i not in now or abs(now[i][0] - v[0]) > 0.5 or abs(now[i][1] - v[1]) > 0.5]
+            if moved:
+                return {"ok": False, "kept": True, "plan": {"issues": [{"code": "locked", "level": "no",
+                        "label": f"잠근 장 {len(moved)}개가 움직여야 해서 바꾸지 않았어요. 잠금을 풀면 바꿀 수 있어요"}]}, "alternative": None}
         if not out["ok"]:
             other = "r" if ar.get("tall_side") == "l" else "l"
             q = copy.deepcopy(p0)
@@ -282,7 +345,7 @@ class AssemblyMixin:
                     "alternative": {"tall_side": other, "plan": alt["plan"], "scene_state": q["scene_state"]} if alt["ok"] else None}
         after = {m["key"]: m["w"] for m in out["plan"]["modules"]}
         out["changed"] = sorted(k for k in after if k in before and abs(after[k] - before[k]) > 0.5)
-        return self._asm_done(pid, p, out, commit)
+        return self._asm_done(pid, p, out, commit, p0)
 
     def get_assembly(self, pid: str) -> dict | None:
         return self._asm(self.get_project(pid))

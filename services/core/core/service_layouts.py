@@ -22,7 +22,7 @@ CORNER_TOL_M = 0.3   # 두 벽 안쪽 모서리가 이만큼 안이면 코너로
 BASE_D_MM = 600      # 하부장 깊이 (프리셋)
 STAND_MM = 300       # 작업 삼각형: 장 앞면에서 이만큼 앞에 선 자리
 MIN_SPAN_MM = 1800   # 하부 빈 구간이 이보다 짧은 벽은 레이아웃 후보로 쓰지 않는다
-LAYOUT_KO = {"straight": "일자형", "l": "ㄱ자형", "u": "ㄷ자형", "galley": "11자형", "island": "일자형 + 아일랜드"}
+LAYOUT_KO = {"straight": "일자형", "l": "ㄱ자형", "u": "ㄷ자형", "galley": "11자형", "island": "일자형 + 아일랜드", "peninsula": "반도형"}
 ALL = ["tall", "sink", "dishwasher", "cooktop"]
 
 
@@ -116,7 +116,34 @@ class LayoutMixin:
             if dist >= need:
                 for x in (a, b):
                     specs.append({"layout": "island", "island": True, "walls": [{"wall_id": x, "roles": ALL, "tall_side": None}]})
+            pen = min(_d("island_w"), dist - _d("island_aisle_min") - WALL_GAP_MM)
+            if pen >= _d("peninsula_min_len"):  # 반도형: 줄 한쪽 끝에서 방 안쪽으로 뻗는 작업대 (맞은편 벽까지 통로가 남을 때만)
+                for x in (a, b):
+                    for side in ("l", "r"):
+                        specs.append({"layout": "peninsula", "peninsula": {"side": side, "len": round(pen)}, "walls": [
+                            {"wall_id": x, "roles": ALL, "tall_side": "r" if side == "l" else "l", "reserve": {side: round(_d("island_d"))}}]})
+        for s in [s for s in specs if s["layout"] in ("straight", "l")]:  # 수납 중심: 냉장고 옆에 키큰 팬트리를 더한 후보
+            specs.append({**copy.deepcopy(s), "pantry": True})
         return specs
+
+    def _asm_peninsula(self, room, q: dict, wid: str, pen: dict) -> dict | None:
+        """반도형 작업대: 줄 끝 비워 둔 자리(island_d)에 벽에 붙여 방 안쪽으로 뻗는 수납형 작업대. 판정이 막히면 None."""
+        fr = frame(self._wall_info(room, wid, q))
+        L, d, ln = fr["L"] * 1000, _d("island_d"), pen["len"]
+        s = d / 2 if pen["side"] == "l" else L - d / 2
+        cfg = self._cab_cfg({"kind": "island_storage", "outer_mm": {"w": ln, "h": 900, "d": d}, "parts": {"attach_wall": True}})
+        # 앞면(수납 쪽)이 줄 쪽을 보게: 왼쪽 끝이면 오른쪽(+r), 오른쪽 끝이면 왼쪽. r은 v를 −90° 돌린 방향
+        yaw = fr["yaw"] + (-math.pi / 2 if pen["side"] == "l" else math.pi / 2)
+        x = {"placement_id": "asm_island", "sku": "decor:cab_island_storage", "zone_id": None, "color": None, "hex": None,
+             "verdict": "unknown", "reasons": [], "on": None, "tabletop": False, "kind": "decor",
+             "center_xz": from_s(fr, s, WALL_GAP_MM + ln / 2), "yaw_rad": yaw, "wall_id": None,
+             "size_m": [ln / 1000, 0.9, d / 1000], "base_m": 0.0, "cab": cfg}
+        q["scene_state"]["placements"].append(x)
+        self._rejudge_all(room, q)
+        if x.get("verdict") == "no_fit":
+            q["scene_state"]["placements"].remove(x)
+            return None
+        return {"placement_id": "asm_island", "w": ln, "d": d, "aisle_mm": _d("island_aisle_min"), "peninsula": True}
 
     def _try_spec(self, room, p0: dict, spec: dict, apps: dict) -> tuple[dict, dict | None]:
         """후보 하나를 사본에 채워 본다. 돌려줌: (결과, 사본 프로젝트 | 실패면 None). spec의 tall_side는 실제 고른 쪽으로 채운다."""
@@ -124,8 +151,8 @@ class LayoutMixin:
         q["scene_state"].pop("kitchen_assembly", None)
         plans, reps = [], []
         for w in spec["walls"]:
-            fs = {k: w[k] for k in ("roles", "corner", "lead") if w.get(k) is not None}
-            out = self._asm_fill(room, q, w["wall_id"], apps, w.get("tall_side"), False, fs)
+            fs = {k: w[k] for k in ("roles", "corner", "lead", "reserve") if w.get(k) is not None}
+            out = self._asm_fill(room, q, w["wall_id"], {**apps, "pantry": bool(spec.get("pantry"))}, w.get("tall_side"), False, fs)
             if not out["ok"]:
                 return {"ok": False, "issues": out["plan"]["issues"]}, None
             w["tall_side"] = out["plan"]["tall_side"]
@@ -136,6 +163,11 @@ class LayoutMixin:
             island = self._asm_island(room, q, plans[0])
             if island is None:
                 return {"ok": False, "issues": [{"code": "island_blocked", "level": "no", "label": "아일랜드 둘레 통로가 모자라거나 다른 것과 겹쳐요"}]}, None
+        if spec.get("peninsula"):
+            island = self._asm_peninsula(room, q, plans[0][0], spec["peninsula"])
+            if island is None:
+                return {"ok": False, "issues": [{"code": "peninsula_blocked", "level": "no",
+                                                 "label": "반도형 작업대를 둘 통로가 모자라거나 다른 것과 겹쳐요"}]}, None
         asm = q["scene_state"]["kitchen_assembly"]
         asm["layout"] = spec["layout"]
         if island:
@@ -199,15 +231,28 @@ class LayoutMixin:
         room, p0 = self.get_room(pid), self.get_project(pid)
         apps = apps or self._asm_default_apps()
         specs = self._layout_specs(room, p0)
-        cands = []
+        cands, why = [], {}
         for spec in specs:
             res, q = self._try_spec(room, p0, spec, apps)
+            if not res["ok"] and any(i["code"] == "no_room" for i in res["issues"]) and any("dishwasher" in w["roles"] for w in spec["walls"]):
+                # 좁은 벽: 식기세척기를 빼면 들어가는지 (뺀 것은 카드에 까닭과 같이 보여 준다). 싱크·냉장고·조리기기는 빼지 않는다
+                spec = {**copy.deepcopy(spec), "dropped": ["dishwasher"]}
+                for w in spec["walls"]:
+                    w["roles"] = [r for r in w["roles"] if r != "dishwasher"]
+                res, q = self._try_spec(room, p0, spec, apps)
             if not res["ok"]:
+                why.setdefault(spec["layout"], (res.get("issues") or [{}])[0].get("label"))
                 continue
             sid = hashlib.sha1(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:10]
             cands.append({"id": f"cand_{sid}", "spec": spec, "layout": spec["layout"], "walls": spec["walls"], "island": res["island"],
+                          "pantry": bool(spec.get("pantry")),
                           "blocking": res["blocking"], "modules": sum(len(pl["modules"]) for _, pl in res["plans"]),
                           "_m": self._metrics(room, q, res), "_res": res})
+        for c in cands:  # 막힌 후보도 제외 까닭으로 남긴다
+            if c["blocking"]:
+                why.setdefault(c["layout"], c["blocking"][0])
+        if any(not c["blocking"] and not c["spec"].get("dropped") for c in cands):
+            cands = [c for c in cands if not c["spec"].get("dropped")]  # 다 들어가는 조합이 있으면 식기세척기를 뺀 조합은 추천하지 않는다
         top = max((c["_m"]["storage_l"] for c in cands), default=0)
         for c in cands:
             c["score"] = score(c["_m"], {"storage_l": top})
@@ -218,11 +263,16 @@ class LayoutMixin:
                             | {f"{f['label']}: {f['summary']}" for r in res["reports"] for f in r["fit"] if f["verdict"] in ("unknown", "conditional")})
             out.append({"id": c["id"], "type": c["type"], "type_ko": c["type_ko"], "layout": c["layout"], "layout_ko": LAYOUT_KO[c["layout"]],
                         "spec": c["spec"], "score": c["score"], "checks": checks, "apps": apps, "island": c["island"],
+                        "notes": (["벽이 짧아 식기세척기 자리는 뺐어요"] if c["spec"].get("dropped") else [])
+                        + (["냉장고 옆에 키큰 팬트리를 더했어요"] if c["spec"].get("pantry") else []),
                         "walls": [{"wall_id": wid, "roles": w["roles"], "fill_rate": pl["fill_rate"],
                                    "modules": [{"role": m["role"], "w": m["w"], "tier": m["tier"], "sku": m.get("sku")} for m in pl["modules"]]}
                                   for (wid, pl), w in zip(res["plans"], c["walls"])]})
         valid = len([c for c in cands if not c["blocking"]])
         return {"candidates": out, "tried": len(specs), "valid": valid,
+                "valid_layouts": sorted({c["layout"] for c in cands if not c["blocking"]}),
+                "excluded": [{"layout": k, "layout_ko": LAYOUT_KO[k], "why": why.get(k) or "이 집 벽 구조(코너·마주 보는 벽 거리·통로 폭)로는 만들 수 없어요"}
+                             for k in LAYOUT_KO if k not in {c["layout"] for c in cands if not c["blocking"]}],
                 "note": None if len(out) >= 3 else "이 집 구조로 서로 다른 조합을 3개 만들지 못했어요. 확인된 것만 보여 드려요"}
 
     def assembly_apply_candidate(self, pid: str, spec: dict, apps: dict | None, commit: bool) -> dict:
@@ -238,6 +288,7 @@ class LayoutMixin:
         if not commit:
             return {"ok": True, "preview": True, "spec": spec, "scene_state": q["scene_state"]}
         self._renumber(q)
+        self._asm_remember(p0, q)  # 조합 적용도 되돌릴 수 있게
         p0["scene_state"] = q["scene_state"]
         self._save_project(p0)
         out = self._rebuild(pid)
