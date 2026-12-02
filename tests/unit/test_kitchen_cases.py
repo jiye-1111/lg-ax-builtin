@@ -157,3 +157,13 @@ def test_open_door_blocking_passage_is_reported():
     f = walk_flow(ROOM, [a, b], [(0.3, 1.4), (5.7, 1.4)], door_zones=[door])
     assert f["reachable"] is True and f["door_blocks"] is True
     assert "문" in f["note"]
+
+
+def test_sheet_coupon_applies_without_end_date_only_on_same_sale_price():
+    """할인 시트의 쿠폰: 종료일이 '상시'여도 계산에 넣고, 시트 판매가가 우리 판매가와 다르면 확인 필요로 뺀다."""
+    base = {"sku": "Y", "channel": "LGE.COM", "start": "2026-12-02", "end": "상시", "stackable": False, "condition": "LGE.COM 상품 쿠폰",
+            "source_url": "u", "checked_at": "2026-12-02 15:28:06 KST", "verified": True, "kind": "coupon"}
+    same = price_summary(items(("cooktop", "Y")), PRICES, [{**base, "amount_krw": 70_000, "base_price_krw": 900_000}], owned=[], today="2026-12-20")
+    assert same["rows"][0]["discount_krw"] == 70_000
+    other = price_summary(items(("cooktop", "Y")), PRICES, [{**base, "amount_krw": 70_000, "base_price_krw": 950_000}], owned=[], today="2026-12-20")
+    assert other["rows"][0]["discount_krw"] == 0 and len(other["rows"][0]["discounts_unconfirmed"]) == 1

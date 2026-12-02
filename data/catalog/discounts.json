@@ -1,4 +1,2767 @@
 {
-  "_note": "케이스 가격에 넣는 할인. LGE.COM 등에서 확인한 것만 적는다. 항목: sku, channel, start, end(YYYY-MM-DD), stackable, condition, amount_krw 또는 rate, source_url, checked_at, verified. 하나라도 비었거나 verified가 false면 계산에 넣지 않고 '확인 필요'로 보여 준다.",
-  "discounts": []
+ "_note": "할인 시트(LGE.COM 수집)에서 가져온 값. 손으로 고치지 말고 scripts/import_benefits.py로 다시 받는다. 항목: sku, channel, start, end(YYYY-MM-DD 또는 상시), stackable, condition, amount_krw 또는 rate, source_url, checked_at, verified. 하나라도 비었거나 verified가 false거나 base_price_krw가 지금 판매가와 다르면 계산에 넣지 않고 '확인 필요'로 보여 준다.",
+ "snapshot": {
+  "source": "할인 시트 (LGE.COM 수집)",
+  "checked_at": "2026-12-02 15:28:06 KST",
+  "status": "ok",
+  "notice": "최종 혜택은 결제 시점의 LGE.COM·카드사 안내가 우선이에요."
+ },
+ "discounts": [
+  {
+   "sku": "75QNED80BEA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1890000,
+   "max_benefit_price_krw": 1618200,
+   "source_url": "https://www.lge.co.kr/tvs/75qned80bea-wall",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "85QNED80BEA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2890000,
+   "max_benefit_price_krw": 2473800,
+   "source_url": "https://www.lge.co.kr/tvs/85qned80bea-wall",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "A520HC",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 710000,
+   "max_benefit_price_krw": 613800,
+   "source_url": "https://www.lge.co.kr/vacuum-cleaners/a520hc",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "A520WC",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 700000,
+   "max_benefit_price_krw": 604500,
+   "source_url": "https://www.lge.co.kr/vacuum-cleaners/a520wc",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "A527WC",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 890000,
+   "max_benefit_price_krw": 781200,
+   "source_url": "https://www.lge.co.kr/vacuum-cleaners/a527wc",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "A720TC",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 740000,
+   "max_benefit_price_krw": 641700,
+   "source_url": "https://www.lge.co.kr/vacuum-cleaners/a720tc",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "A720WC",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 740000,
+   "max_benefit_price_krw": 641700,
+   "source_url": "https://www.lge.co.kr/vacuum-cleaners/a720wc",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "AS186LSAA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 539000,
+   "max_benefit_price_krw": 489000,
+   "source_url": "https://www.lge.co.kr/air-purifier/as186lsaa",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "AS356LSAA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 890000,
+   "max_benefit_price_krw": 781200,
+   "source_url": "https://www.lge.co.kr/air-purifier/as356lsaa",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEF3AMB4E",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1940000,
+   "max_benefit_price_krw": 1664700,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bef3amb4e",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEF3ASMLE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1890000,
+   "max_benefit_price_krw": 1618200,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bef3asmle",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEF3ASMLOE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1299000,
+   "max_benefit_price_krw": 1115100,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bef3asmloe",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEI3ASB2OE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1000000,
+   "max_benefit_price_krw": 837000,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bei3asb2oe",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEI3QKHLOE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1124000,
+   "max_benefit_price_krw": 952400,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bei3qkhloe",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEI3QMBLOE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1159000,
+   "max_benefit_price_krw": 984900,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bei3qmbloe",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEY3GSU1E",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 900000,
+   "max_benefit_price_krw": 790500,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bey3gsu1e",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "BEY3SRBLE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 710000,
+   "max_benefit_price_krw": 613800,
+   "source_url": "https://www.lge.co.kr/electric-ranges/bey3srble",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "D646GBB071",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 410000,
+   "base_price_krw": 4100000,
+   "max_benefit_price_krw": 3431700,
+   "source_url": "https://www.lge.co.kr/refrigerators/d646gbb071",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "D646GBB091",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 485000,
+   "base_price_krw": 4850000,
+   "max_benefit_price_krw": 4059500,
+   "source_url": "https://www.lge.co.kr/refrigerators/d646gbb091",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "D646SLL041",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 475000,
+   "base_price_krw": 4750000,
+   "max_benefit_price_krw": 3975800,
+   "source_url": "https://www.lge.co.kr/refrigerators/d646sll041",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "D646SLL091",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 505000,
+   "base_price_krw": 5050000,
+   "max_benefit_price_krw": 4226900,
+   "source_url": "https://www.lge.co.kr/refrigerators/d646sll091",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "DQ205PEGA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 538000,
+   "max_benefit_price_krw": 488000,
+   "source_url": "https://www.lge.co.kr/dehumidifiers/dq205pega-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "DQ214MWGA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 529000,
+   "max_benefit_price_krw": 479000,
+   "source_url": "https://www.lge.co.kr/dehumidifiers/dq214mwga",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "DQ235MEGA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 629000,
+   "max_benefit_price_krw": 538500,
+   "source_url": "https://www.lge.co.kr/dehumidifiers/dq235mega",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "DUE6BGLE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1840000,
+   "max_benefit_price_krw": 1571700,
+   "source_url": "https://www.lge.co.kr/dishwashers/due6bgle",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F12VVAR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1040000,
+   "max_benefit_price_krw": 874200,
+   "source_url": "https://www.lge.co.kr/washing-machines/f12vvar",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F19WDWPR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1080000,
+   "max_benefit_price_krw": 911400,
+   "source_url": "https://www.lge.co.kr/washing-machines/f19wdwpr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F21VDSKR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1290000,
+   "max_benefit_price_krw": 1106700,
+   "source_url": "https://www.lge.co.kr/washing-machines/f21vdskr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F21WDLPR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1160000,
+   "max_benefit_price_krw": 985800,
+   "source_url": "https://www.lge.co.kr/washing-machines/f21wdlpr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F24VDSPR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1260000,
+   "max_benefit_price_krw": 1078800,
+   "source_url": "https://www.lge.co.kr/washing-machines/f24vdspr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F24WDWPR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1250000,
+   "max_benefit_price_krw": 1069500,
+   "source_url": "https://www.lge.co.kr/washing-machines/f24wdwpr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F8WVR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 680000,
+   "max_benefit_price_krw": 585900,
+   "source_url": "https://www.lge.co.kr/washing-machines/f8wvr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F9WT",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 590000,
+   "max_benefit_price_krw": 502200,
+   "source_url": "https://www.lge.co.kr/washing-machines/f9wt",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F9WTB",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 570000,
+   "max_benefit_price_krw": 483600,
+   "source_url": "https://www.lge.co.kr/washing-machines/f9wtb",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "F9WTBQ",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 550000,
+   "max_benefit_price_krw": 500000,
+   "source_url": "https://www.lge.co.kr/washing-machines/f9wtbq",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FC2521KX6C",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5090000,
+   "max_benefit_price_krw": 4482600,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fc2521kx6c",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FC2521SX6C",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5190000,
+   "max_benefit_price_krw": 4575600,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fc2521sx6c",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FC2521TX6C",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5090000,
+   "max_benefit_price_krw": 4482600,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fc2521tx6c",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FC2521UX6C",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5190000,
+   "max_benefit_price_krw": 4575600,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fc2521ux6c",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FG19VNR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1550000,
+   "max_benefit_price_krw": 1302000,
+   "source_url": "https://www.lge.co.kr/washing-machines/fg19vnr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FG21ENR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1260000,
+   "max_benefit_price_krw": 1078800,
+   "source_url": "https://www.lge.co.kr/washing-machines/fg21enr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FG24KN",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1850000,
+   "max_benefit_price_krw": 1581000,
+   "source_url": "https://www.lge.co.kr/washing-machines/fg24kn-akor2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FH23KN",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4100000,
+   "max_benefit_price_krw": 3561900,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fh23kn",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FH24ENE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4090000,
+   "max_benefit_price_krw": 3552600,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fh24ene",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FH25ESE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4530000,
+   "max_benefit_price_krw": 3961800,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fh25ese",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FH25WA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3630000,
+   "max_benefit_price_krw": 3124800,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/fh25wa",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ17FC1EX2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1886000,
+   "max_benefit_price_krw": 1614500,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq17fc1ex2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ17GC1ED2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2060000,
+   "max_benefit_price_krw": 1729800,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq17gc1ed2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ17GU1ED2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2250000,
+   "max_benefit_price_krw": 1906500,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq17gu1ed2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ18GN9BE2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5970000,
+   "max_benefit_price_krw": 5301000,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq18gn9be2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ18GV3BK2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3550000,
+   "max_benefit_price_krw": 3050400,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq18gv3bk2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ18GV3EE2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3970000,
+   "max_benefit_price_krw": 3441000,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq18gv3ee2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ18GV3EK2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3450000,
+   "max_benefit_price_krw": 2957400,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq18gv3ek2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ18GV5EK2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3950000,
+   "max_benefit_price_krw": 3422400,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq18gv5ek2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ18GV6EE2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4820000,
+   "max_benefit_price_krw": 4231500,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq18gv6ee2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ19GU1ED2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2600000,
+   "max_benefit_price_krw": 2204100,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq19gu1ed2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ20GC2EA2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2770000,
+   "max_benefit_price_krw": 2362200,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq20gc2ea2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FQ25GN9BE2",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 6820000,
+   "max_benefit_price_krw": 6091500,
+   "source_url": "https://www.lge.co.kr/air-conditioners/fq25gn9be2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FS065PSKA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 929000,
+   "max_benefit_price_krw": 817500,
+   "source_url": "https://www.lge.co.kr/air-purifier/fs065pska",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FX25EFE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2200000,
+   "max_benefit_price_krw": 1860000,
+   "source_url": "https://www.lge.co.kr/washing-machines/fx25efe",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FX25KF",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2200000,
+   "max_benefit_price_krw": 1860000,
+   "source_url": "https://www.lge.co.kr/washing-machines/fx25kf",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FX25VF",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2200000,
+   "max_benefit_price_krw": 1860000,
+   "source_url": "https://www.lge.co.kr/washing-machines/fx25vf",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FY9WT",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 720000,
+   "max_benefit_price_krw": 623100,
+   "source_url": "https://www.lge.co.kr/washing-machines/fy9wt",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "FY9WTB",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 700000,
+   "max_benefit_price_krw": 604500,
+   "source_url": "https://www.lge.co.kr/washing-machines/fy9wtb",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "G646GBB071",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3900000,
+   "max_benefit_price_krw": 3375900,
+   "source_url": "https://www.lge.co.kr/refrigerators/g646gbb071",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "G646GBB081",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 445000,
+   "base_price_krw": 4450000,
+   "max_benefit_price_krw": 3724700,
+   "source_url": "https://www.lge.co.kr/refrigerators/g646gbb081",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "G646GBB091",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 455000,
+   "base_price_krw": 4550000,
+   "max_benefit_price_krw": 3808400,
+   "source_url": "https://www.lge.co.kr/refrigerators/g646gbb091",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "G646SLL091",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 470000,
+   "base_price_krw": 4700000,
+   "max_benefit_price_krw": 3933900,
+   "source_url": "https://www.lge.co.kr/refrigerators/g646sll091",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "G646SVV091",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 470000,
+   "base_price_krw": 4700000,
+   "max_benefit_price_krw": 3933900,
+   "source_url": "https://www.lge.co.kr/refrigerators/g646svv091",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "H875GBB141",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3600000,
+   "max_benefit_price_krw": 3096900,
+   "source_url": "https://www.lge.co.kr/refrigerators/h875gbb141",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "IY15CT80",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2990000,
+   "max_benefit_price_krw": 2366800,
+   "source_url": "https://www.lge.co.kr/system-ironing/iy15ct80",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "K135LW123",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 660000,
+   "max_benefit_price_krw": 567300,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/k135lw123",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "K322SC",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1020000,
+   "max_benefit_price_krw": 855600,
+   "source_url": "https://www.lge.co.kr/convertible-refrigerators/k322sc",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "M876GBB181",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4850000,
+   "max_benefit_price_krw": 4259400,
+   "source_url": "https://www.lge.co.kr/refrigerators/m876gbb181",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "M876GBB231",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4550000,
+   "max_benefit_price_krw": 3980400,
+   "source_url": "https://www.lge.co.kr/refrigerators/m876gbb231",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "MX91WR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 4890000,
+   "max_benefit_price_krw": 4196600,
+   "source_url": "https://www.lge.co.kr/massage-chairs/mx91wr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "N95THO",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 2190000,
+   "max_benefit_price_krw": 1990200,
+   "source_url": "https://www.lge.co.kr/vacuum-cleaners/n95tho",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "RD20VNR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1410000,
+   "max_benefit_price_krw": 1218300,
+   "source_url": "https://www.lge.co.kr/dryers/rd20vnr",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "RD25ESER",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2360000,
+   "max_benefit_price_krw": 2008800,
+   "source_url": "https://www.lge.co.kr/dryers/rd25eser",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "RG20WN",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1320000,
+   "max_benefit_price_krw": 1134600,
+   "source_url": "https://www.lge.co.kr/dryers/rg20wn",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "RH10VTA",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1150000,
+   "max_benefit_price_krw": 976500,
+   "source_url": "https://www.lge.co.kr/dryers/rh10vta-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "RH10WTW",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1090000,
+   "max_benefit_price_krw": 920700,
+   "source_url": "https://www.lge.co.kr/dryers/rh10wtw-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "S836GBB162",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2280000,
+   "max_benefit_price_krw": 1934400,
+   "source_url": "https://www.lge.co.kr/refrigerators/s836gbb162",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC3GBE52",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1240000,
+   "max_benefit_price_krw": 1060200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc3gbe52",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5GMR4ES",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1790000,
+   "max_benefit_price_krw": 1525200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5gmr4es",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5GMR5ES",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1890000,
+   "max_benefit_price_krw": 1618200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5gmr5es",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5GMR60S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2340000,
+   "max_benefit_price_krw": 1990200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5gmr60s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MBR42S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1640000,
+   "max_benefit_price_krw": 1385700,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5mbr42s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MBR4ES",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1640000,
+   "max_benefit_price_krw": 1385700,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5mbr4es",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MBR60S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2240000,
+   "max_benefit_price_krw": 1897200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5mbr60s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MBR80S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2590000,
+   "max_benefit_price_krw": 2194800,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5mbr80s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MRR42S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1440000,
+   "max_benefit_price_krw": 1246200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5mrr42s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MSR40S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1940000,
+   "max_benefit_price_krw": 1664700,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5msr40s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SC5MSR42CS",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1590000,
+   "max_benefit_price_krw": 1339200,
+   "source_url": "https://www.lge.co.kr/lg-styler/sc5msr42cs",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ06FA1WDS",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 599000,
+   "max_benefit_price_krw": 510600,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq06fa1wds-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ06GJ1WES",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 990000,
+   "max_benefit_price_krw": 874200,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq06gj1wes-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ06GJ1WFS",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1070000,
+   "max_benefit_price_krw": 902100,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq06gj1wfs",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ07GJ1WES",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 899000,
+   "max_benefit_price_krw": 789600,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq07gj1wes-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ07GS7EAS",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 950000,
+   "max_benefit_price_krw": 837000,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq07gs7eas-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ10GJ1WAS",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 940000,
+   "max_benefit_price_krw": 827700,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq10gj1was",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "SQ11GK1WES",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1410000,
+   "max_benefit_price_krw": 1218300,
+   "source_url": "https://www.lge.co.kr/air-conditioners/sq11gk1wes-akor",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T17DX3A",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 610000,
+   "max_benefit_price_krw": 520800,
+   "source_url": "https://www.lge.co.kr/washing-machines/t17dx3a",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T17WX3",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 580000,
+   "max_benefit_price_krw": 492900,
+   "source_url": "https://www.lge.co.kr/washing-machines/t17wx3",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T18MX7A",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 710000,
+   "max_benefit_price_krw": 613800,
+   "source_url": "https://www.lge.co.kr/washing-machines/t18mx7a",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T19DX7",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 720000,
+   "max_benefit_price_krw": 623100,
+   "source_url": "https://www.lge.co.kr/washing-machines/t19dx7",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T19DX8",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 820000,
+   "max_benefit_price_krw": 716100,
+   "source_url": "https://www.lge.co.kr/washing-machines/t19dx8",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T19MX7",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 695000,
+   "max_benefit_price_krw": 599900,
+   "source_url": "https://www.lge.co.kr/washing-machines/t19mx7",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T19MX8A",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 830000,
+   "max_benefit_price_krw": 725400,
+   "source_url": "https://www.lge.co.kr/washing-machines/t19mx8a",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T21GZ9",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1240000,
+   "max_benefit_price_krw": 1060200,
+   "source_url": "https://www.lge.co.kr/washing-machines/t21gz9",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T21MX9A",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 860000,
+   "max_benefit_price_krw": 753300,
+   "source_url": "https://www.lge.co.kr/washing-machines/t21mx9a",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T23PX9A",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 960000,
+   "max_benefit_price_krw": 846300,
+   "source_url": "https://www.lge.co.kr/washing-machines/t23px9a",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "T876MEE141",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2800000,
+   "max_benefit_price_krw": 2390100,
+   "source_url": "https://www.lge.co.kr/refrigerators/t876mee141",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "TA25GZ9",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1410000,
+   "max_benefit_price_krw": 1218300,
+   "source_url": "https://www.lge.co.kr/washing-machines/ta25gz9",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "TR13MV4",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 529000,
+   "max_benefit_price_krw": 479000,
+   "source_url": "https://www.lge.co.kr/washing-machines/tr13mv4-akor2",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "TR15MV5",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 520000,
+   "max_benefit_price_krw": 470000,
+   "source_url": "https://www.lge.co.kr/washing-machines/tr15mv5",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "TR16DV6",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 540000,
+   "max_benefit_price_krw": 490000,
+   "source_url": "https://www.lge.co.kr/washing-machines/tr16dv6",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "TR16MV6",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 540000,
+   "max_benefit_price_krw": 490000,
+   "source_url": "https://www.lge.co.kr/washing-machines/tr16mv6",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "W0492GG",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1650000,
+   "max_benefit_price_krw": 1395000,
+   "source_url": "https://www.lge.co.kr/winecellar/w0492gg",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "W1310EGN",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2430000,
+   "max_benefit_price_krw": 2073900,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/w1310egn",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "W2420WHNR",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3150000,
+   "max_benefit_price_krw": 2678400,
+   "source_url": "https://www.lge.co.kr/all-in-one-laundry/w2420whnr-akor1",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "W826GBB182",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5550000,
+   "max_benefit_price_krw": 4910400,
+   "source_url": "https://www.lge.co.kr/refrigerators/w826gbb182",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "W826GBB482",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5900000,
+   "max_benefit_price_krw": 5235900,
+   "source_url": "https://www.lge.co.kr/refrigerators/w826gbb482",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "W826MQQ482S",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 5395000,
+   "max_benefit_price_krw": 4766300,
+   "source_url": "https://www.lge.co.kr/refrigerators/w826mqq482s",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD323ACB",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1598000,
+   "max_benefit_price_krw": 1346700,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd323acb",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD520VCT",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1598000,
+   "max_benefit_price_krw": 1346700,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd520vct",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD522MH",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1956000,
+   "max_benefit_price_krw": 1679600,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd522mh",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD523VCT",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1891000,
+   "max_benefit_price_krw": 1619200,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd523vct",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD524VCT",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2038000,
+   "max_benefit_price_krw": 1709400,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd524vct",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD722RE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 230000,
+   "base_price_krw": 2926000,
+   "max_benefit_price_krw": 2507300,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd722re",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WD724RE",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 270000,
+   "base_price_krw": 3043000,
+   "max_benefit_price_krw": 2578900,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wd724re",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WS511SH",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1365000,
+   "max_benefit_price_krw": 1176500,
+   "source_url": "https://www.lge.co.kr/water-purifiers/ws511sh",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WS513SH",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2316000,
+   "max_benefit_price_krw": 1967900,
+   "source_url": "https://www.lge.co.kr/water-purifiers/ws513sh",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WU823AS",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1803000,
+   "max_benefit_price_krw": 1537300,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wu823as",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WU923ACB",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2021000,
+   "max_benefit_price_krw": 1693600,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wu923acb",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "WU923AWB",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2021000,
+   "max_benefit_price_krw": 1693600,
+   "source_url": "https://www.lge.co.kr/water-purifiers/wu923awb",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "X324GB3",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1020000,
+   "max_benefit_price_krw": 855600,
+   "source_url": "https://www.lge.co.kr/convertible-refrigerators/x324gb3",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "X326GB7",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1950000,
+   "max_benefit_price_krw": 1674000,
+   "source_url": "https://www.lge.co.kr/convertible-refrigerators/x326gb7",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Y326GB3",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1650000,
+   "max_benefit_price_krw": 1395000,
+   "source_url": "https://www.lge.co.kr/convertible-refrigerators/y326gb3",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z135MEE123",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 50000,
+   "base_price_krw": 760000,
+   "max_benefit_price_krw": 660300,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/z135mee123",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z225MEE151",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1280000,
+   "max_benefit_price_krw": 1097400,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/z225mee151",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z225MEE152",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 100000,
+   "base_price_krw": 1270000,
+   "max_benefit_price_krw": 1088100,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/z225mee152",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z324GB7",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1980000,
+   "max_benefit_price_krw": 1701900,
+   "source_url": "https://www.lge.co.kr/convertible-refrigerators/z324gb7",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z326GB3",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 150000,
+   "base_price_krw": 1860000,
+   "max_benefit_price_krw": 1590300,
+   "source_url": "https://www.lge.co.kr/convertible-refrigerators/z326gb3",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z386MQQ221",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2060000,
+   "max_benefit_price_krw": 1729800,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/z386mqq221",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z408MEEF23",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2260000,
+   "max_benefit_price_krw": 1915800,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/z408meef23",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  },
+  {
+   "sku": "Z484GBB173",
+   "kind": "coupon",
+   "channel": "LGE.COM",
+   "start": "2026-12-02",
+   "end": "상시",
+   "stackable": false,
+   "condition": "LGE.COM 상품 쿠폰",
+   "amount_krw": 200000,
+   "base_price_krw": 2320000,
+   "max_benefit_price_krw": 1971600,
+   "source_url": "https://www.lge.co.kr/kimchi-refrigerators/z484gbb173",
+   "checked_at": "2026-12-02 15:28:06 KST",
+   "verified": true
+  }
+ ],
+ "card": {
+  "benefit_id": "card_pe01054009_75f1cf7f",
+  "title": "결제일 할인 7%",
+  "issuers": [
+   "신한",
+   "현대",
+   "KB국민",
+   "롯데",
+   "우리카드"
+  ],
+  "monthly_cap_krw": 1000000,
+  "rate": 7,
+  "condition": "대상 카드: 신한/현대/KB국민/롯데/우리카드 / 제외: 체크카드, 법인카드, 기프트카드, 하이브리드카드, 선불/충전카드, 바우처(포인트) 등 / 카드 서비스와 중복 지급 불가 / 결제일 할인은 카드사별로 월 100만원 한도로 할인 적용되며, 동일 명의의 카드와 가족 카드는 하나의 카드로 간주되어 할인 금액이 합산됩니다. (매월 1일 ~ 말일 누적 금액 기준) / 간편결제(네이버페이, 카카오페이, 토스페이, 페이코 등) 이용 시에는 할인이 적용되지 않습니다. / 카드 전/후면에 BC마크가 있는 카드의 경우 BC카드이므로, LGE.COM의 7% 결제일 할인이 적용되지 않습니다. / 결제일 할인 적용된 기존 카드 결제건 취소 시, 카드사에서 승인 취소 완료 메시지를 받은 후에 할인 한도가 복원됩니다. 취소 완료 메시지를 받기 전에 동일 카드로 재결제할 경우, 남은 할인 한도에 따라 할인 혜택이 100% 적용되지 않을 수 있습니다. / 주문건 취소 시, 결제일 할인 혜택을 받을 수 없습니다. / 비회원 구매건은 결제일 할인이 적용되지 않습니다. / 본 행사는 당사 사정에 의해 사전 안내 없이 종료될 수 있습니다. / 모든 혜택은 본 기획전 페이지에 노출된 행사 모델에 한하여 적용됩니다.",
+  "source_url": "https://www.lge.co.kr/benefits/exhibitions/detail-PE00482011",
+  "checked_at": "2026-12-02 15:28:06 KST",
+  "items": {
+   "RD20VNR": {
+    "base_price_krw": 1410000,
+    "amount_krw": 91700
+   },
+   "RD25ESER": {
+    "base_price_krw": 2360000,
+    "amount_krw": 151200
+   },
+   "RG20WN": {
+    "base_price_krw": 1320000,
+    "amount_krw": 85400
+   },
+   "RH10VTA": {
+    "base_price_krw": 1150000,
+    "amount_krw": 73500
+   },
+   "RH10WTW": {
+    "base_price_krw": 1090000,
+    "amount_krw": 69300
+   },
+   "AS356LSAA": {
+    "base_price_krw": 890000,
+    "amount_krw": 58800
+   },
+   "FS065PSKA": {
+    "base_price_krw": 929000,
+    "amount_krw": 61500
+   },
+   "K135LW123": {
+    "base_price_krw": 660000,
+    "amount_krw": 42700
+   },
+   "K322SC": {
+    "base_price_krw": 1020000,
+    "amount_krw": 64400
+   },
+   "Z135MEE123": {
+    "base_price_krw": 760000,
+    "amount_krw": 49700
+   },
+   "Z225MEE151": {
+    "base_price_krw": 1280000,
+    "amount_krw": 82600
+   },
+   "Z225MEE152": {
+    "base_price_krw": 1270000,
+    "amount_krw": 81900
+   },
+   "Z324GB7": {
+    "base_price_krw": 1980000,
+    "amount_krw": 128100
+   },
+   "Z326GB3": {
+    "base_price_krw": 1860000,
+    "amount_krw": 119700
+   },
+   "Z386MQQ221": {
+    "base_price_krw": 2060000,
+    "amount_krw": 130200
+   },
+   "Z408MEEF23": {
+    "base_price_krw": 2260000,
+    "amount_krw": 144200
+   },
+   "Z484GBB173": {
+    "base_price_krw": 2320000,
+    "amount_krw": 148400
+   },
+   "D646GBB071": {
+    "base_price_krw": 4100000,
+    "amount_krw": 258300
+   },
+   "D646GBB091": {
+    "base_price_krw": 4850000,
+    "amount_krw": 305500
+   },
+   "D646SLL041": {
+    "base_price_krw": 4750000,
+    "amount_krw": 299200
+   },
+   "D646SLL091": {
+    "base_price_krw": 5050000,
+    "amount_krw": 318100
+   },
+   "G646GBB071": {
+    "base_price_krw": 3900000,
+    "amount_krw": 254100
+   },
+   "G646GBB081": {
+    "base_price_krw": 4450000,
+    "amount_krw": 280300
+   },
+   "G646GBB091": {
+    "base_price_krw": 4550000,
+    "amount_krw": 286600
+   },
+   "G646SLL091": {
+    "base_price_krw": 4700000,
+    "amount_krw": 296100
+   },
+   "G646SVV091": {
+    "base_price_krw": 4700000,
+    "amount_krw": 296100
+   },
+   "H875GBB141": {
+    "base_price_krw": 3600000,
+    "amount_krw": 233100
+   },
+   "M876GBB181": {
+    "base_price_krw": 4850000,
+    "amount_krw": 320600
+   },
+   "M876GBB231": {
+    "base_price_krw": 4550000,
+    "amount_krw": 299600
+   },
+   "S836GBB162": {
+    "base_price_krw": 2280000,
+    "amount_krw": 145600
+   },
+   "T876MEE141": {
+    "base_price_krw": 2800000,
+    "amount_krw": 179900
+   },
+   "W0492GG": {
+    "base_price_krw": 1650000,
+    "amount_krw": 105000
+   },
+   "W826GBB182": {
+    "base_price_krw": 5550000,
+    "amount_krw": 369600
+   },
+   "W826GBB482": {
+    "base_price_krw": 5900000,
+    "amount_krw": 394100
+   },
+   "W826MQQ482S": {
+    "base_price_krw": 5395000,
+    "amount_krw": 358700
+   },
+   "X324GB3": {
+    "base_price_krw": 1020000,
+    "amount_krw": 64400
+   },
+   "X326GB7": {
+    "base_price_krw": 1950000,
+    "amount_krw": 126000
+   },
+   "Y326GB3": {
+    "base_price_krw": 1650000,
+    "amount_krw": 105000
+   },
+   "F12VVAR": {
+    "base_price_krw": 1040000,
+    "amount_krw": 65800
+   },
+   "F19WDWPR": {
+    "base_price_krw": 1080000,
+    "amount_krw": 68600
+   },
+   "F21VDSKR": {
+    "base_price_krw": 1290000,
+    "amount_krw": 83300
+   },
+   "F21WDLPR": {
+    "base_price_krw": 1160000,
+    "amount_krw": 74200
+   },
+   "F24VDSPR": {
+    "base_price_krw": 1260000,
+    "amount_krw": 81200
+   },
+   "F24WDWPR": {
+    "base_price_krw": 1250000,
+    "amount_krw": 80500
+   },
+   "F8WVR": {
+    "base_price_krw": 680000,
+    "amount_krw": 44100
+   },
+   "F9WT": {
+    "base_price_krw": 590000,
+    "amount_krw": 37800
+   },
+   "F9WTB": {
+    "base_price_krw": 570000,
+    "amount_krw": 36400
+   },
+   "FC2521KX6C": {
+    "base_price_krw": 5090000,
+    "amount_krw": 337400
+   },
+   "FC2521SX6C": {
+    "base_price_krw": 5190000,
+    "amount_krw": 344400
+   },
+   "FC2521TX6C": {
+    "base_price_krw": 5090000,
+    "amount_krw": 337400
+   },
+   "FC2521UX6C": {
+    "base_price_krw": 5190000,
+    "amount_krw": 344400
+   },
+   "FG19VNR": {
+    "base_price_krw": 1550000,
+    "amount_krw": 98000
+   },
+   "FG21ENR": {
+    "base_price_krw": 1260000,
+    "amount_krw": 81200
+   },
+   "FG24KN": {
+    "base_price_krw": 1850000,
+    "amount_krw": 119000
+   },
+   "FH23KN": {
+    "base_price_krw": 4100000,
+    "amount_krw": 268100
+   },
+   "FH24ENE": {
+    "base_price_krw": 4090000,
+    "amount_krw": 267400
+   },
+   "FH25ESE": {
+    "base_price_krw": 4530000,
+    "amount_krw": 298200
+   },
+   "FH25LMTH": {
+    "base_price_krw": 6900000,
+    "amount_krw": 483000
+   },
+   "FH25WA": {
+    "base_price_krw": 3630000,
+    "amount_krw": 235200
+   },
+   "FX25EFE": {
+    "base_price_krw": 2200000,
+    "amount_krw": 140000
+   },
+   "FX25KF": {
+    "base_price_krw": 2200000,
+    "amount_krw": 140000
+   },
+   "FX25VF": {
+    "base_price_krw": 2200000,
+    "amount_krw": 140000
+   },
+   "FY9WT": {
+    "base_price_krw": 720000,
+    "amount_krw": 46900
+   },
+   "FY9WTB": {
+    "base_price_krw": 700000,
+    "amount_krw": 45500
+   },
+   "T17DX3A": {
+    "base_price_krw": 610000,
+    "amount_krw": 39200
+   },
+   "T17WX3": {
+    "base_price_krw": 580000,
+    "amount_krw": 37100
+   },
+   "T18MX7A": {
+    "base_price_krw": 710000,
+    "amount_krw": 46200
+   },
+   "T19DX7": {
+    "base_price_krw": 720000,
+    "amount_krw": 46900
+   },
+   "T19DX8": {
+    "base_price_krw": 820000,
+    "amount_krw": 53900
+   },
+   "T19MX7": {
+    "base_price_krw": 695000,
+    "amount_krw": 45100
+   },
+   "T19MX8A": {
+    "base_price_krw": 830000,
+    "amount_krw": 54600
+   },
+   "T21GZ9": {
+    "base_price_krw": 1240000,
+    "amount_krw": 79800
+   },
+   "T21MX9A": {
+    "base_price_krw": 860000,
+    "amount_krw": 56700
+   },
+   "T23PX9A": {
+    "base_price_krw": 960000,
+    "amount_krw": 63700
+   },
+   "TA25GZ9": {
+    "base_price_krw": 1410000,
+    "amount_krw": 91700
+   },
+   "W1310EGN": {
+    "base_price_krw": 2430000,
+    "amount_krw": 156100
+   },
+   "W2420WHNR": {
+    "base_price_krw": 3150000,
+    "amount_krw": 201600
+   },
+   "IY15CT80": {
+    "base_price_krw": 2990000,
+    "amount_krw": 193200
+   },
+   "SC3GBE52": {
+    "base_price_krw": 1240000,
+    "amount_krw": 79800
+   },
+   "SC5GMR4ES": {
+    "base_price_krw": 1790000,
+    "amount_krw": 114800
+   },
+   "SC5GMR5ES": {
+    "base_price_krw": 1890000,
+    "amount_krw": 121800
+   },
+   "SC5GMR60S": {
+    "base_price_krw": 2340000,
+    "amount_krw": 149800
+   },
+   "SC5MBR42S": {
+    "base_price_krw": 1640000,
+    "amount_krw": 104300
+   },
+   "SC5MBR4ES": {
+    "base_price_krw": 1640000,
+    "amount_krw": 104300
+   },
+   "SC5MBR60S": {
+    "base_price_krw": 2240000,
+    "amount_krw": 142800
+   },
+   "SC5MBR80S": {
+    "base_price_krw": 2590000,
+    "amount_krw": 165200
+   },
+   "SC5MRR42S": {
+    "base_price_krw": 1440000,
+    "amount_krw": 93800
+   },
+   "SC5MSR40S": {
+    "base_price_krw": 1940000,
+    "amount_krw": 125300
+   },
+   "SC5MSR42CS": {
+    "base_price_krw": 1590000,
+    "amount_krw": 100800
+   },
+   "DUE6BGLE": {
+    "base_price_krw": 1840000,
+    "amount_krw": 118300
+   },
+   "MX91WR": {
+    "base_price_krw": 4890000,
+    "amount_krw": 323400
+   },
+   "FQ17GC1ED2": {
+    "base_price_krw": 2060000,
+    "amount_krw": 130200
+   },
+   "FQ17GU1ED2": {
+    "base_price_krw": 2250000,
+    "amount_krw": 143500
+   },
+   "FQ18GN9BE2": {
+    "base_price_krw": 5970000,
+    "amount_krw": 399000
+   },
+   "FQ18GV3BK2": {
+    "base_price_krw": 3550000,
+    "amount_krw": 229600
+   },
+   "FQ18GV3EE2": {
+    "base_price_krw": 3970000,
+    "amount_krw": 259000
+   },
+   "FQ18GV3EK2": {
+    "base_price_krw": 3450000,
+    "amount_krw": 222600
+   },
+   "FQ18GV5EK2": {
+    "base_price_krw": 3950000,
+    "amount_krw": 257600
+   },
+   "FQ18GV6EE2": {
+    "base_price_krw": 4820000,
+    "amount_krw": 318500
+   },
+   "FQ19GU1ED2": {
+    "base_price_krw": 2600000,
+    "amount_krw": 165900
+   },
+   "FQ25GN9BE2": {
+    "base_price_krw": 6820000,
+    "amount_krw": 458500
+   },
+   "SQ06EZ1WBS": {
+    "base_price_krw": 587000,
+    "amount_krw": 41000
+   },
+   "SQ06GJ1WES": {
+    "base_price_krw": 990000,
+    "amount_krw": 65800
+   },
+   "SQ06GJ1WFS": {
+    "base_price_krw": 1070000,
+    "amount_krw": 67900
+   },
+   "SQ07GJ1WES": {
+    "base_price_krw": 899000,
+    "amount_krw": 59400
+   },
+   "SQ07GS7EAS": {
+    "base_price_krw": 950000,
+    "amount_krw": 63000
+   },
+   "SQ10GJ1WAS": {
+    "base_price_krw": 940000,
+    "amount_krw": 62300
+   },
+   "SQ11GK1WES": {
+    "base_price_krw": 1410000,
+    "amount_krw": 91700
+   },
+   "WD323ACB": {
+    "base_price_krw": 1598000,
+    "amount_krw": 101300
+   },
+   "WD520VCT": {
+    "base_price_krw": 1598000,
+    "amount_krw": 101300
+   },
+   "WD522MH": {
+    "base_price_krw": 1956000,
+    "amount_krw": 126400
+   },
+   "WD523VCT": {
+    "base_price_krw": 1891000,
+    "amount_krw": 121800
+   },
+   "WD524VCT": {
+    "base_price_krw": 2038000,
+    "amount_krw": 128600
+   },
+   "WD722RE": {
+    "base_price_krw": 2926000,
+    "amount_krw": 188700
+   },
+   "WD724RE": {
+    "base_price_krw": 3043000,
+    "amount_krw": 194100
+   },
+   "WS511SH": {
+    "base_price_krw": 1365000,
+    "amount_krw": 88500
+   },
+   "WS513SH": {
+    "base_price_krw": 2316000,
+    "amount_krw": 148100
+   },
+   "WU823AS": {
+    "base_price_krw": 1803000,
+    "amount_krw": 115700
+   },
+   "WU923ACB": {
+    "base_price_krw": 2021000,
+    "amount_krw": 127400
+   },
+   "WU923AWB": {
+    "base_price_krw": 2021000,
+    "amount_krw": 127400
+   },
+   "DQ235MEGA": {
+    "base_price_krw": 629000,
+    "amount_krw": 40500
+   },
+   "BEF3AMB4E": {
+    "base_price_krw": 1940000,
+    "amount_krw": 125300
+   },
+   "BEF3ASMLE": {
+    "base_price_krw": 1890000,
+    "amount_krw": 121800
+   },
+   "BEF3ASMLOE": {
+    "base_price_krw": 1299000,
+    "amount_krw": 83900
+   },
+   "BEI3ASB2OE": {
+    "base_price_krw": 1000000,
+    "amount_krw": 63000
+   },
+   "BEI3QKHLOE": {
+    "base_price_krw": 1124000,
+    "amount_krw": 71600
+   },
+   "BEI3QMBLOE": {
+    "base_price_krw": 1159000,
+    "amount_krw": 74100
+   },
+   "BEY3GSU1E": {
+    "base_price_krw": 900000,
+    "amount_krw": 59500
+   },
+   "BEY3SRBLE": {
+    "base_price_krw": 710000,
+    "amount_krw": 46200
+   },
+   "A520HC": {
+    "base_price_krw": 710000,
+    "amount_krw": 46200
+   },
+   "A520WC": {
+    "base_price_krw": 700000,
+    "amount_krw": 45500
+   },
+   "A527WC": {
+    "base_price_krw": 890000,
+    "amount_krw": 58800
+   },
+   "A720TC": {
+    "base_price_krw": 740000,
+    "amount_krw": 48300
+   },
+   "A720WC": {
+    "base_price_krw": 740000,
+    "amount_krw": 48300
+   },
+   "N95THO": {
+    "base_price_krw": 2190000,
+    "amount_krw": 149800
+   },
+   "75QNED80BEA": {
+    "base_price_krw": 1890000,
+    "amount_krw": 121800
+   },
+   "85QNED80BEA": {
+    "base_price_krw": 2890000,
+    "amount_krw": 186200
+   }
+  }
+ }
 }

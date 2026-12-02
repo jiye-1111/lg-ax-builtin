@@ -47,7 +47,7 @@ def _discount_ok(d: dict, today: str) -> bool:
         return False
     if d.get("amount_krw") is None and d.get("rate") is None:
         return False
-    return str(d["start"]) <= today <= str(d["end"])
+    return str(d["start"]) <= today and (d["end"] == "상시" or today <= str(d["end"]))  # 상시 = 원문에 종료일 없음
 
 
 def _discount_amount(d: dict, price: int) -> int:
@@ -65,7 +65,8 @@ def price_summary(items: list[dict], prices: dict[str, dict], discounts: list[di
         p = prices.get(sku) or {}
         price = p.get("price_krw")
         mine = [d for d in discounts if d.get("sku") == sku]
-        good = [d for d in mine if price is not None and _discount_ok(d, today)]
+        good = [d for d in mine if price is not None and _discount_ok(d, today)
+                and d.get("base_price_krw") in (None, price)]  # 할인 시트 판매가가 지금과 다르면 확인 필요
         stack = sum(_discount_amount(d, price) for d in good if d.get("stackable"))
         single = max((_discount_amount(d, price) for d in good if not d.get("stackable")), default=0)
         use = [d for d in good if d.get("stackable")] if stack >= single else [max((d for d in good if not d.get("stackable")), key=lambda d: _discount_amount(d, price))]
