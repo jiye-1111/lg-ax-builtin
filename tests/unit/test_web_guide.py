@@ -220,9 +220,9 @@ def test_haeuni_shows_life_picks_with_guide_link_and_combo_follow_up():
 
 
 def test_left_filter_order_and_wide_3d():
-    """지예: 왼쪽 필터를 카테고리 → 설치 방식 → 품목 → 가격 범위 → 상세 필터 순서로, 3D는 넓게."""
+    """지예: 왼쪽은 카테고리 → 대분류(주방·세탁…) → 품목 → 필터(설치 방식 → 놓을 공간 → 가격 범위 → 상세) 순서로, 3D는 넓게."""
     css = (WEB / "studio.css").read_text(encoding="utf-8")
-    order = ['id="libTabs"', 'id="installSeg"', 'id="cats"', 'id="budget"', 'id="moreFilter"', 'id="resetFilter"', 'id="applyFilter"', 'id="applied"', 'id="lib"']
+    order = ['id="libTabs"', 'id="grpPick"', 'id="cats"', 'id="filterBox"', 'id="installSeg"', 'id="ask"', 'id="budget"', 'id="moreFilter"', 'id="resetFilter"', 'id="applyFilter"', 'id="applied"', 'id="lib"']
     at = [REMODEL.index(x) for x in order]
     assert at == sorted(at), order
     # 가격은 최소·최대 금액을 보고 직접 넣을 수 있다. 눈금은 실제 가격에서 나온다

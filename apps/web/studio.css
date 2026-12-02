@@ -695,7 +695,8 @@ details[open] > summary > .fbox-arrow { transform: rotate(225deg) translate(-2px
 .fsec .cat-chips { gap: 5px; }
 .fsec .cat-chips:empty { display: none; }
 .fsec .cat-chips.clip { max-height: 72px; overflow: hidden; }
-.fsec .chip { padding: 5px 11px; font-size: 12.5px; background: var(--sheet); }
+.fsec .chip { padding: 5px 11px; font-size: 12.5px; }
+.fsec .chip:not(.on) { background: var(--sheet); }
 .cats-more { margin-top: 6px; font-size: 12px; }
 
 /* ④ 가격 범위: 최소·최대 금액을 직접 보고 넣는다. 손잡이 두 개, 줄은 손잡이 반지름만큼 안쪽에서 시작해 튀어나오지 않는다 */
@@ -1619,6 +1620,24 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .kit-bar-a { display: flex; gap: 6px; flex: none; }
 .studio.kit-on .act-bar { display: none !important; }
 @media (max-width: 640px) { .kit-bar { flex-direction: column; align-items: stretch; } .kit-bar-a button { flex: 1; } }
+
+/* LG 가전 대분류: 필터보다 먼저, 타일 네 칸 → 그 아래 품목 한 줄 */
+.grp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.grp-grid .grp { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 2px 8px; border: 1px solid var(--line-soft); border-radius: 12px;
+  background: var(--sheet); color: var(--ink); box-shadow: none; transition: border-color .15s var(--ease), background-color .15s var(--ease); }
+.grp-grid .grp .ic { width: 22px; height: 22px; stroke-width: 1.5; color: var(--graphite); }
+.grp-grid .grp b { font-size: 12px; font-weight: 600; white-space: nowrap; letter-spacing: -.02em; }
+.grp-grid .grp span { font-size: 11px; color: var(--graphite); font-variant-numeric: tabular-nums; }
+.grp-grid .grp:hover:not(:disabled) { border-color: var(--line); background: var(--warm-grey); }
+.grp-grid .grp.on, .grp-grid .grp.on:hover { border-color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--ink); }
+.grp-grid .grp.on .ic { color: var(--ink); }
+.grp-grid .grp:disabled { opacity: .4; }
+.cat-row { margin-top: 8px; }
+.cat-row[hidden] { display: none; }
+.cat-row .cat-chips { gap: 5px; }
+.cat-row .cat-chips.clip { max-height: 72px; overflow: hidden; }
+.cat-row .chip { padding: 5px 11px; font-size: 12.5px; }
+.cat-row .chip:not(.on) { background: var(--sheet); }
 
 /* ---------- 도면에 맞추기: 스캔 평면을 도면 위에 겹쳐 놓기 ---------- */
 .pf { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--warm-grey); }

@@ -86,29 +86,22 @@ GitHub 연결로 만들었고, main에 push하면 자동 배포된다.
 
 `pages-build.sh`는 `API_BASE`를 `apps/web/config.js`에 적기만 한다. 환경변수를 바꾸면 다시 배포해야 적용된다.
 
-## 3. Google 로그인(OAuth) 준비
+## 3. Google 로그인
 
-아직 로그인 기능은 없다. 나중에 붙일 때 Google Cloud 콘솔에 넣을 값:
+로그인 창의 "Google 계정으로 계속하기" 버튼. 웹이 구글 버튼(Google Identity Services)으로 ID 토큰을 받고,
+API가 구글 tokeninfo로 확인한 뒤 우리 토큰을 내준다. 리디렉션·클라이언트 보안 비밀은 쓰지 않는다.
 
-**OAuth 동의 화면 (Google 인증 플랫폼 → 브랜딩)**
+**Google Cloud 콘솔 (Google 인증 플랫폼)**
 
 | 항목 | 값 |
 |---|---|
 | 앱 이름 | LG HouseTwin |
-| 앱 홈페이지 | https://housetwin.pages.dev |
-| 승인된 도메인 | `housetwin.pages.dev`, `13-238-79-150.sslip.io` |
-| 범위 | `openid`, `email`, `profile` |
-| 게시 상태 | 테스트 (테스트 사용자에 팀원 Gmail 추가) |
-
-**OAuth 클라이언트 ID (클라이언트 → 웹 애플리케이션)**
-
-| 항목 | 값 |
-|---|---|
+| 범위 | `openid`, `email`, `profile` (기본 범위라 구글 심사 없음) |
+| 클라이언트 | 웹 애플리케이션 |
 | 승인된 자바스크립트 원본 | `https://housetwin.pages.dev`, `http://localhost:8010` |
-| 승인된 리디렉션 URI | `https://api-housetwin.13-238-79-150.sslip.io/api/auth/google/callback`, `http://localhost:8010/api/auth/google/callback` |
+| 리디렉션 URI | 없음 (팝업 방식) |
 
-- 로그인 처리는 API 서버가 한다(코드 교환은 서버에서). 그래서 리디렉션 URI는 api 주소다.
-- 클라이언트 보안 비밀은 서버 `.env`(`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)에만 둔다. 웹 코드나 GitHub에 올리지 않는다.
-- 웹(pages.dev)과 API(sslip.io)는 서로 다른 사이트다. 로그인 쿠키를 쓰면 `SameSite=None; Secure`가 필요하고, 브라우저가 제3자 쿠키를 막을 수 있으니 토큰을 응답 본문으로 받아 `Authorization` 헤더로 보내는 쪽이 안전하다(CORS에 이미 허용돼 있음).
-- 테스트 상태에서는 등록한 테스트 사용자(최대 100명)만 로그인된다. 정식 게시(누구나 로그인)하려면 개인정보처리방침과 도메인 소유 확인이 필요해서, 그때는 우리 도메인을 사서 옮긴다.
+- 서버 `.env`에 `GOOGLE_CLIENT_ID=...apps.googleusercontent.com` 한 줄만 넣고 `lgb-api`를 다시 시작한다. 비우면 웹에 구글 버튼이 안 뜬다.
+- 클라이언트 ID는 공개값이라 웹이 `GET /api/auth/google/config`로 받아 간다. 그래도 저장소에는 적지 않는다.
+- 웹 주소를 새로 쓰면(다른 도메인, 다른 포트) 콘솔의 자바스크립트 원본에 먼저 넣어야 버튼이 뜬다.
 - 이 OAuth는 고객이 Google 계정으로 로그인하는 용도다. 서버가 팀원 구독 계정으로 LLM을 부르는 데 쓰지 않는다(기획 §7).
