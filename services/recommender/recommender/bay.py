@@ -93,14 +93,15 @@ def _it(code, group, label, verdict, *, need=None, need_text=None, have=None, so
 
 
 # ---------- 자리 계산 ----------
-def geometry(rule: dict, cfg: dict) -> dict:
-    """가전 칸과 가전 자리. 3D·평면·정면 그림이 모두 이 값으로 그린다 (화면에서 따로 계산하지 않는다)."""
+def geometry(rule: dict, cfg: dict, offset_mm: float = 0) -> dict:
+    """가전 칸과 가전 자리. 3D·평면·정면 그림이 모두 이 값으로 그린다 (화면에서 따로 계산하지 않는다).
+    offset_mm: 장은 그대로 두고 가전만 옆으로 옮긴 거리 (+ 오른쪽). 왼쪽 여유가 늘고 오른쪽이 준다."""
     o, p = cfg["outer_mm"], cfg["parts"]
     prod = rule["product"]
     ow, oh, od = (prod["outline_mm"][a] for a in "whd")
     door_w = (prod.get("door_w_mm") or {}).get("v", ow)
     xl, xr = -o["w"] / 2 + _side(p, "l"), o["w"] / 2 - _side(p, "r")
-    xc = (xl + xr) / 2
+    xc = (xl + xr) / 2 + offset_mm
     inner = {a: v for a, (v, _s) in inner_of(cfg).items()}
     src = {a: s for a, (_v0, s) in inner_of(cfg).items()}
     iw = inner["w"] if inner["w"] is not None else xr - xl
@@ -119,8 +120,9 @@ def geometry(rule: dict, cfg: dict) -> dict:
         "inner_mm": {a: _v(v) for a, v in inner.items()}, "inner_src": src, "outer_mm": dict(o),
         "x_mm": _v(xc), "center_off_mm": _v(xc), "z_front_mm": _v(z_front), "front_off_mm": _v(off), "line_mm": line,
         "app_center_z_mm": _v(z_front - od / 2),  # 장 외경 앞면 기준 가전 가운데 (3D 상자 깊이 od)
-        "gap_mm": {"l": _v((iw - door_w) / 2), "r": _v((iw - door_w) / 2)},
-        "gap_body_mm": {"l": _v((iw - ow) / 2), "r": _v((iw - ow) / 2)},
+        "gap_mm": {"l": _v((iw - door_w) / 2 + offset_mm), "r": _v((iw - door_w) / 2 - offset_mm)},
+        "gap_body_mm": {"l": _v((iw - ow) / 2 + offset_mm), "r": _v((iw - ow) / 2 - offset_mm)},
+        "offset_mm": _v(offset_mm),
         "rear_mm": _v(idp + z_front - od),        # 가전 뒷면(3D 상자)에서 장 안쪽 뒷면까지
         "top_gap_mm": None if inner["h"] is None else _v(inner["h"] - oh),
         "panels": panels(cfg),
@@ -186,6 +188,24 @@ def _size_items(rule: dict, cfg: dict) -> list[dict]:
                    "protrude": "제품 앞이 나오는 것에 미리 동의를 받아요", "hose": "급·배수 호스 길과 눌림을 설치 기사와 확인해요"}.get((b or {}).get("code"), "현장에서 다시 확인해요")
         out.append(_it(a, "size", label, verdict, need=lo, need_text=need_text, have=have, source=src, basis=spec["datum"], note=note,
                        action=act, recheck="장 치수를 바꾸면 다시 판정해요" if verdict != "fit" else "", ref=spec["src"], band_code=(b or {}).get("code")))
+    return out
+
+
+def _offset_items(rule: dict, g: dict) -> list[dict]:
+    """가전만 옆으로 옮겼을 때: 문 옆 여유를 좌우 따로 본다 (가운데면 안쪽 폭 판정이 이미 본다)."""
+    if abs(g.get("offset_mm") or 0) < 0.5 or g["inner_mm"]["w"] is None or rule["category"] != "refrigerator":
+        return []
+    need = (rule["inner"]["w"]["propose"] - g["door_w_mm"]) / 2
+    out = []
+    for s, ko in (("l", "왼쪽"), ("r", "오른쪽")):
+        have = g["gap_mm"][s]
+        lab = f"{ko} 문 옆 여유 (가전을 옮김)"
+        if have < need - 0.05:
+            out.append(_it(f"gap_{s}", "size", lab, "no_fit", need=need, have=have, source="designed",
+                           note=f"가전을 옮겨 {ko} 여유가 공식 {_v(need)} mm보다 {_v(need - have)} mm 모자라요",
+                           action="가전을 장 가운데 쪽으로 되돌려요", recheck="가전을 옮기면 다시 판정해요"))
+        else:
+            out.append(_it(f"gap_{s}", "size", lab, "fit", need=need, have=have, source="designed", note=f"공식 {_v(need)} mm 이상이에요"))
     return out
 
 
@@ -388,7 +408,7 @@ def review(rule: dict, product, cfg: dict, ctx: dict | None = None) -> dict:
     """가전 기준 맞춤장 판정. ctx: {neighbours: {l|r: {kind,label,front_mm,handles_mm:[{from_edge,to_edge,out}],has_side,mode}},
     walls: {l|r: 장 바깥 가장자리에서 옆 벽까지 mm | None}, front: [{label, dist_mm, side?}], toe: {h, recess, src}, pair, moved_mm}."""
     ctx = ctx or {}
-    g = geometry(rule, cfg)
+    g = geometry(rule, cfg, ctx.get("offset_mm") or 0)
     items = []
     mode_note = None
     if ctx.get("pair"):
@@ -398,7 +418,7 @@ def review(rule: dict, product, cfg: dict, ctx: dict | None = None) -> dict:
     if mode_note:
         items.append(_it("mode", "size", "설치 방식", "unknown", note=mode_note + ". 단독 설치 규칙을 다시 쓰지 않아요",
                          action="냉장고 하나만 단독으로 두거나, 조합 설치는 LG 상담으로 확인해요"))
-    size = _size_items(rule, cfg)
+    size = _size_items(rule, cfg) + _offset_items(rule, g)
     items += size
     d_item = next(i for i in size if i["code"] == "d")
     items += _front_items(rule, cfg, g, ctx, d_item)

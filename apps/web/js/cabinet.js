@@ -83,6 +83,17 @@ function shelves(cab, out, n, x0, x1, y0, y1, zb, zf) {
  *  role: body(몸통·측판·마감판·틈막이·뒷판) · front(문짝·서랍 앞판) · top(상판) · handle(손잡이) · frame(유리문 프레임)
  *        · glass(유리판) · shelf(선반) · kick(걸레받이) · bowl(싱크볼) · faucet(수전) */
 export function layout(cab) {
+  const res = layoutBody(cab);
+  // 천장까지 마감: 몸체 위에 따로 붙는 마감판 (수납 아님). 높이는 서버가 확인된 천장으로 계산한 값
+  const fill = cab.top_fill_mm || 0;
+  if (fill > 0) {
+    const { w: W, h: H, d: D } = cab.outer_mm;
+    res.parts.push(bx("top_fill", "front", [-W / 2, H, D / 2 - 18, W / 2, H + fill, D / 2]));
+  }
+  return res;
+}
+
+function layoutBody(cab) {
   const { w: W, h: H, d: D } = cab.outer_mm;
   const out = [];
   const zb = -D / 2;

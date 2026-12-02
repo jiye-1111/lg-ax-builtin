@@ -22,7 +22,7 @@
    }
   },
   "BEI3ANHLE": {
-   "file": "BEI3AN-10bcf3.glb",
+   "file": "BEI3AN-E.glb",
    "variant": "BEI3ANHLE.AKOR",
    "layout": "handoff",
    "bbox_mm": {
@@ -32,7 +32,7 @@
    }
   },
   "BEI3ANBLE": {
-   "file": "BEI3AN-10bcf3.glb",
+   "file": "BEI3AN-E.glb",
    "variant": "BEI3ANBLE.AKOR",
    "layout": "handoff",
    "bbox_mm": {
@@ -42,7 +42,7 @@
    }
   },
   "BEI3ANPLE": {
-   "file": "BEI3AN-10bcf3.glb",
+   "file": "BEI3AN-E.glb",
    "variant": "BEI3ANPLE.AKOR",
    "layout": "handoff",
    "bbox_mm": {

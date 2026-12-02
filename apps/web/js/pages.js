@@ -140,6 +140,7 @@ export async function selfScan() {
       <li class="proj"><a href="#/c/${esc(p.project_id)}?t=${esc(p.share_token)}">
           <span class="sample-img">${homeThumb(p.project_id) ? `<img src="${homeThumb(p.project_id)}" alt="" draggable="false">` : ICON_SCAN}</span>
           <b>${esc(p.name || "우리 집")}</b></a>
+        <a class="proj-hauni" href="#/c/${esc(p.project_id)}?t=${esc(p.share_token)}&start=hauni" title="직접 놓지 않고 하우니와 가전·빌트인 주방을 골라요"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 14h.01M15 14h.01M9.5 17.5c1.5 1 3.5 1 5 0"/></svg>하우니로 시작</a>
         <button class="proj-del" data-del="${esc(p.project_id)}" aria-label="${esc(p.name || "우리 집")} 지우기" title="지우기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join("")
       : `<li class="muted">아직 없어요. 스캔 파일을 올리거나 샘플 집을 눌러 보세요.</li>`;
     box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = guard(async () => {

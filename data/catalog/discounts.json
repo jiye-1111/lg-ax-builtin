@@ -1,0 +1,4 @@
+{
+  "_note": "케이스 가격에 넣는 할인. LGE.COM 등에서 확인한 것만 적는다. 항목: sku, channel, start, end(YYYY-MM-DD), stackable, condition, amount_krw 또는 rate, source_url, checked_at, verified. 하나라도 비었거나 verified가 false면 계산에 넣지 않고 '확인 필요'로 보여 준다.",
+  "discounts": []
+}

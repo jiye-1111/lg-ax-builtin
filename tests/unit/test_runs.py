@@ -145,3 +145,57 @@ def test_length_starts_at_the_inner_corner_of_joined_walls():
     assert out["length_mm"] == 3900
     assert out["modules"][0]["center_xz"][0] == pytest.approx(0.35)  # 옆 벽 면에서 시작
     assert out["openings"][0]["s0"] == 2450
+
+
+# ---------- 직접 조립하는 편집기: 자리를 절대값(s_mm)으로, 천장까지 마감 ----------
+def run_at(base=(), wall=()):
+    """(id, s_mm[, fill]) → 절대 위치 줄."""
+    def rows(xs):
+        return [{"id": x[0], "s_mm": x[1], **({"fill": x[2]} if len(x) > 2 else {})} for x in xs]
+    return {"start_mm": {"base": 0, "wall": 0}, "rows": {"base": rows(base), "wall": rows(wall)}}
+
+
+def test_absolute_positions_do_not_push_neighbours_when_one_gets_wider():
+    cfgs = {"a": cfg("base_door"), "b": cfg("base_door")}
+    out = layout(WALL, run_at([("a", 100), ("b", 1500)]), cfgs)
+    assert [(m["s0"], m["s1"]) for m in out["modules"]] == [(100, 700), (1500, 2100)]
+    cfgs["a"] = cfg("base_door", outer_mm={"w": 1600, "h": 910, "d": 600})
+    out = layout(WALL, run_at([("a", 100), ("b", 1500)]), cfgs)
+    b = next(m for m in out["modules"] if m["id"] == "b")
+    assert (b["s0"], b["s1"]) == (1500, 2100)  # 옆 장은 그대로, 겹친다고만 알린다
+    assert any(i["code"] == "row_overlap" and i["level"] == "no" for i in out["issues"])
+
+
+def test_top_fill_reaches_the_confirmed_ceiling_only_for_tall_and_wall_cabinets():
+    ceil = {**WALL, "openings": [], "ceiling": {"mm": 2400, "ok": True}}
+    cfgs = {"t": cfg("tall_pantry"), "s": cfg("sink_800"), "u": cfg("wall_door")}
+    out = layout(ceil, run_at([("t", 0, True), ("s", 600, True)], [("u", 1400, True)]), cfgs)
+    by = {m["id"]: m for m in out["modules"]}
+    assert by["t"]["top_fill_mm"] == 2400 - 2280 and by["t"]["fill_state"] == "on"
+    assert by["u"]["top_fill_mm"] == 2400 - 2100           # 1500 + 600
+    assert by["s"]["top_fill_mm"] is None and by["s"]["fill_state"] == "none"  # 싱크대는 상판 높이 그대로
+
+
+def test_unconfirmed_ceiling_does_not_draw_a_fill_and_asks_for_the_height():
+    unsure = {**WALL, "openings": [], "ceiling": {"mm": 2400, "ok": False}}
+    out = layout(unsure, run_at([("t", 0, True)]), {"t": cfg("tall_pantry")})
+    m = out["modules"][0]
+    assert m["top_fill_mm"] is None and m["fill_state"] == "need_ceiling"
+    assert any(i["code"] == "ceiling_unknown" for i in out["issues"])
+
+
+def test_fill_is_skipped_over_a_window_and_when_turned_off():
+    hi_win = {**WALL, "ceiling": {"mm": 2400, "ok": True},
+              "openings": [{"opening_id": "o2", "type": "window", "wall_id": "w0", "offset_m": 0.0, "width_m": 0.6, "height_m": 0.2, "sill_m": 2.15}]}
+    out = layout(hi_win, run_at([], [("u", 0, True), ("v", 1000, False)]), {"u": cfg("wall_door"), "v": cfg("wall_door")})
+    by = {m["id"]: m for m in out["modules"]}
+    assert by["u"]["top_fill_mm"] is None and by["u"]["fill_state"] == "blocked_opening"
+    assert by["v"]["fill_state"] == "off"
+
+
+def test_first_free_spot_for_a_new_module_skips_doors_and_taken_space():
+    from recommender.runs import first_fit
+    door = {**WALL, "openings": [{"opening_id": "d", "type": "door", "wall_id": "w0", "offset_m": 0.0, "width_m": 0.9, "height_m": 2.1, "sill_m": 0}]}
+    out = layout(door, run_at([("a", 900)]), {"a": cfg("base_door")})
+    assert first_fit(out, "base", 800) == 1500      # 문(0~900)과 장(900~1500) 다음
+    assert first_fit(out, "base", 5000) is None     # 들어갈 자리가 없으면 정하지 않는다

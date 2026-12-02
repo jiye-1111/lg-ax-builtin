@@ -243,3 +243,14 @@ LG 제품 카탈로그가 아니라 장 시작 치수다. 제품 정보처럼 �
 - 문 컨트롤러는 핸드오프의 `integration/g646-controller.mjs`를 그대로 `apps/web/js/rigs/g646.js`에 두었다. 경첩·서랍 정보는 `metadata/parts-motion.json`에서 부품 목록(parts)만 빼고 `models/products/rigs/G646GBB341.json`에 두었다.
 - 문 각도: 위 냉장실 문 0~110°는 제품 공식 규격, 아래 냉동실 문 110°는 임시 상한이다(공식 최대각 확인 안 됨). 서랍 인출 길이는 추정값이다.
 - 핸드오프 경첩은 문 뒤 바깥 모서리 한 축이라, 그대로 열면 맞춤장 옆판을 최대 약 60 mm 파고들고 110°에서 몸통 옆으로 약 215 mm 나간다(공식 도면은 135 mm). 화면에서는 실제 제로 클리어런스 경첩처럼 문 앞 바깥 모서리를 축으로 돌린다(`viewer.js` pinDoors). 이렇게 하면 옆판 겹침이 없고 110°에서 옆으로 약 153 mm 나간다. 공식 궤적이 아니라 화면용이고, 설치 판정은 공식 도면 값(측면 135 mm)으로 한다.
+
+## 2026-12-01 추가: 인덕션 BEI3AN-E 설치 규칙과 모델 (HouseTwin-LG-Induction-web-v01)
+- 대상: BEI3ANHLE · BEI3ANBLE · BEI3ANPLE. 전달본의 `metadata/installation/<SKU>.json`과 `references/sources.json`을 `data/catalog/install/cooktop/`에 그대로 두었다. 값을 고치거나 채우지 않았다.
+- 출처 (전달본 기록, 2026-11-30 확인): 제품 상세 사양표(LGE.COM 제품 페이지), 제품 사용설명서 MFL71922909(#topic_9 설치하기, #topic_34 규격, #topic_8·#topic_11 후드 간격), 전기레인지 설치 가이드. 설치 가이드는 모델 표기가 BEI3W***라 규칙으로 쓰지 않고 대조용으로만 남아 있다.
+- 공식 자료에 없는 값은 `null`과 이유로 남아 있다: 타공 허용 범위, 모서리 반경, 차단기 용량, 콘센트 위치, 하부장 통풍구, 고정 부품. 판정은 이 항목을 '확인 필요'로 둔다.
+- 모델: `apps/web/models/products/BEI3AN-E.glb` 하나를 세 SKU가 같이 쓴다 (색은 `KHR_materials_variants`, 이름 = 전체 SKU). 전에 쓰던 `BEI3AN-10bcf3.glb`를 바꿨고 `index.json`은 세 항목의 `file`만 고쳤다. 다른 모델처럼 meshopt로 눌러 담았다 (108 KB → 80 KB, 위치 값·재질·색 묶음 그대로).
+- 후드(IKEA RYTMISK 60)의 설치 설명서 값은 아직 확인하지 않았다. 후드 쪽 높이·배기 조건은 '확인 필요'로 나온다.
+
+## 할인 (`data/catalog/discounts.json`)
+
+하우니 주방 비교안의 금액에 넣는 할인. 아직 확인한 할인이 없어 비어 있다. 넣을 때는 SKU·판매 채널·기간·중복 가능 여부·조건·출처 주소·확인한 날을 모두 적고 `verified: true`로 둔다. 하나라도 빠지면 계산에 넣지 않고 '확인 필요'로 보인다 (docs/specs/hauni-kitchen.md).

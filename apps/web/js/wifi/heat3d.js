@@ -51,7 +51,7 @@ function rampTexture(fn, from, to) {
 
 // 글자 스프라이트 (같은 글은 텍스처를 다시 쓴다)
 const texCache = new Map();
-function textSprite(text, { bg = "rgba(255,255,255,.9)", fg = "#1c2024", h = 0.2, bold = false } = {}) {
+export function textSprite(text, { bg = "rgba(255,255,255,.9)", fg = "#1c2024", h = 0.2, bold = false } = {}) {
   const k = `${text}|${bg}|${fg}|${bold}`;
   let tex = texCache.get(k);
   if (!tex) {

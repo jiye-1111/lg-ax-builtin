@@ -22,7 +22,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { toast } from "./core.js";
 import { WALK_SPEED, pathLength, poseAt, smoothPath, tourClock } from "./walker.js";
-import { makeWifiLayer } from "./wifi/heat3d.js";
+import { makeWifiLayer, textSprite } from "./wifi/heat3d.js";
 import { buildCabinet, leafMesh, cabOf } from "./cabinet3d.js";
 import { createG646Controller } from "./rigs/g646.js";
 import { dressRoom, furnish, shadowShell, cutWalls, wallPieces, piecesGeometry, outlineGeometry, furnitureTemplate, fitFurniture, tintFurniture, glassLook, WIDE_DOOR_M, WIDE_WINDOW_M } from "./room3d.js";
@@ -302,6 +302,8 @@ export function makeViewer(el, handlers = {}) {
   scene.add(need);
   const doorWarnG = new THREE.Group(); // 맞춤장 안 가전 문 열림 3D 근사 검사: 걸리는 각도의 문짝 (빨강), 열어 본 범위 (옅은 회색)
   scene.add(doorWarnG);
+  const hoodCandG = new THREE.Group(); // 후드 후보 (미확정): 놓은 물건이 아니라 점선 상자와 이름표만
+  scene.add(hoodCandG);
   // 회전 고리: 고른 물건 둘레 바닥에 고리와 손잡이. 손잡이(또는 고리)를 끌면 커서 쪽으로 돈다 (Planner 5D·Houzz처럼)
   const RING_HEX = 0x6b6f76, RING_ON_HEX = 0x2f3236; // 빨강은 "안 들어감"으로 읽혀서 쓰지 않는다
   const ringMat = new THREE.MeshBasicMaterial({ color: RING_HEX, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false });
@@ -311,6 +313,12 @@ export function makeViewer(el, handlers = {}) {
   rotRing.visible = false;
   rotRing.renderOrder = 5;
   scene.add(rotRing);
+  // 여러 개 고르기·그룹: 고른 가구마다 상자 윤곽 (그룹은 진한 빨강, 고르기만 한 것은 회색)
+  const outlineG = new THREE.Group();
+  outlineG.name = "multiOutline";
+  scene.add(outlineG);
+  const outlineMats = { group: new THREE.LineBasicMaterial({ color: 0xa50034, depthTest: false, transparent: true, opacity: 0.95 }),
+    pick: new THREE.LineBasicMaterial({ color: 0x4a4a4a, depthTest: false, transparent: true, opacity: 0.9 }) };
   let ringInfo = null, ringDrag = null, wasBusy = false;
   const ringChip = document.createElement("div");
   ringChip.className = "rot-chip";
@@ -823,13 +831,21 @@ export function makeViewer(el, handlers = {}) {
   };
   const productTopY = (xz, skipId) => productTops(skipId).reduce((m, t) => (t.top > m && t.has(xz) ? t.top : m), 0);
   const topY = (surface, xz, skipId) => (surface === "router" ? surfaceY(xz) : surface === "product" ? productTopY(xz, skipId) : null);
+  // 들고 있는 것(그룹이면 구성원 모두)을 마지막으로 갈 수 있던 자리에서 to까지 옮길 때 실제로 갈 수 있는 자리
+  const blockHeld = (to) => {
+    if (!held || !handlers.block) return to;
+    const at = handlers.block(held, held.valid || held.xz, to, held.yaw);
+    held.valid = [...at];
+    return at;
+  };
   const placeHeld = () => {
     if (!held) return;
     const top = topY(held.surface, held.xz, held.id);
-    for (const { node, baseY } of held.nodes) {
+    for (const { node, baseY, off, rot } of held.nodes) {
       // 벽에 건 것은 들어 올리지 않고 벽을 따라 그 높이 그대로 움직인다
-      node.position.set(held.xz[0], held.surface === "wall" ? held.y : (top ?? baseY) + held.lift, held.xz[1]);
-      node.rotation.set(0, rotY(held.kind, held.yaw), 0);
+      // 그룹으로 든 다른 구성원(off)은 처음 간격·방향 그대로 따라온다
+      node.position.set(held.xz[0] + (off?.[0] || 0), held.surface === "wall" ? held.y : (off ? baseY : top ?? baseY) + held.lift, held.xz[1] + (off?.[1] || 0));
+      node.rotation.set(0, off ? rot : rotY(held.kind, held.yaw), 0);
     }
   };
   function animateHeld() {
@@ -839,6 +855,7 @@ export function makeViewer(el, handlers = {}) {
     // 옮기거나 돌리는 동안에는 위에 뜨는 메뉴가 물건을 가리지 않게 (.canvas.moving-item)
     const busy = !!(held && !held.dropping) || !!ringDrag || !!stretchDrag || !!dragging?.moved;
     if (busy !== wasBusy) { wasBusy = busy; el.closest(".canvas")?.classList.toggle("moving-item", busy); }
+    outlineG.visible = !held;
     if (!held) return;
     const target = held.dropping ? 0 : LIFT;
     held.lift += (target - held.lift) * 0.3;
@@ -1297,6 +1314,7 @@ export function makeViewer(el, handlers = {}) {
     if (ringAt(e)) { e.preventDefault(); startRing(e); return; }
     const hit = pick(e);
     down = { x: e.clientX, y: e.clientY, hit, p: floorPoint(e) };
+    if (e.ctrlKey || e.metaKey) return; // Ctrl(⌘)+클릭은 고르기에 더하기·빼기만 (잡거나 끌지 않는다)
     if ((hit?.type === "placement" || hit?.type === "object") && handlers.canGrab?.(hit)) {
       // 고른 물건 위에서 누르고 끌면 잡혀서 따라온다 (잡아도 되는지는 canGrab이 정한다). 놓으면 그 자리에 내려놓는다
       e.preventDefault(); // 끄는 동안 화면 글자가 파랗게 잡히지 않게
@@ -1339,7 +1357,7 @@ export function makeViewer(el, handlers = {}) {
         if (held.surface) held.grab = grabOffset(held.xz, planePoint({ clientX: down.x, clientY: down.y }, held.plane)); // 누른 자리 그대로 잡는다
       } else ctl.enabled = true;
     }
-    if (held && !held.dropping && rotKey && held.surface !== "wall") { // E를 누른 채 마우스를 좌우로: 잡은 물건이 돈다 (Shift는 45°씩)
+    if (held && !held.dropping && rotKey && held.surface !== "wall" && !held.group) { // E를 누른 채 마우스를 좌우로: 잡은 물건이 돈다 (Shift는 45°씩)
       held.spin = (held.spin ?? held.yaw) + e.movementX * SPIN_RAD_PER_PX;
       held.yaw = e.shiftKey ? Math.round(held.spin / SNAP_RAD) * SNAP_RAD : held.spin;
       held.turned = true;
@@ -1352,7 +1370,7 @@ export function makeViewer(el, handlers = {}) {
       // 벽걸이: 가리키는 벽 자리로. 위아래로 움직이면 높이가 바뀐다
       const p = floorPoint(e, 0.01);
       const m = handlers.hang?.(held, ray.ray.origin.toArray(), ray.ray.direction.toArray(), p);
-      if (m) { held.xz = m.xz; held.yaw = m.yaw; held.y = m.base; handlers.onHoldMove?.(held, held.xz); }
+      if (m) { held.yaw = m.yaw; held.y = m.base; held.xz = blockHeld(m.xz); handlers.onHoldMove?.(held, held.xz); }
       return;
     }
     if (held && !held.dropping) {
@@ -1366,10 +1384,12 @@ export function makeViewer(el, handlers = {}) {
         held.xz = [q[0] + held.grab[0], q[1] + held.grab[1]];
         // 벽·가전 옆에 가까이 가면 착 붙는다 (Alt를 누르고 있으면 붙지 않는다)
         // 벽에 붙으면서 돌아간 방향은 벽에서 떼면 원래대로 돌아온다 (지나가다 붙었다고 방향이 바뀐 채 남지 않게)
-        const sn = !held.surface && !e.altKey && handlers.snap?.(held, held.xz, held.freeYaw ?? held.yaw);
+        // 그룹은 붙이지 않는다 (구성원 간격·방향 그대로 평행 이동)
+        const sn = !held.surface && !held.group && !e.altKey && handlers.snap?.(held, held.xz, held.freeYaw ?? held.yaw);
         setCarve(sn?.carve || null);
         if (sn) { held.freeYaw ??= held.yaw; held.xz = sn.xz; held.yaw = sn.yaw; }
         else if (held.freeYaw !== undefined) { held.yaw = held.freeYaw; held.freeYaw = undefined; }
+        held.xz = blockHeld(held.xz); // 다른 가구·벽을 지나가지 않게: 처음 닿는 자리에서 멈추고 맞닿은 면을 따라 미끄러진다
         handlers.onHoldMove?.(held, held.xz);
       }
       return;
@@ -1382,7 +1402,9 @@ export function makeViewer(el, handlers = {}) {
       if (!dragging.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_PX) dragging.moved = true;
       if (dragging.moved) {
         const sn = !dragging.surface && !e.altKey && handlers.snap?.({ kind: "placement", id: dragging.id }, c, undefined);
-        const at = sn ? sn.xz : c;
+        const at0 = sn ? sn.xz : c;
+        const at = handlers.block ? handlers.block({ kind: "placement", id: dragging.id, surface: dragging.surface }, dragging.valid || dragging.orig, at0, sn ? sn.yaw : undefined) : at0;
+        dragging.valid = at;
         setCarve(sn?.carve || null);
         dragging.yaw = sn ? sn.yaw : undefined;
         if (sn && dragging.group) dragging.group.rotation.y = rotY("placement", sn.yaw);
@@ -1554,6 +1576,28 @@ export function makeViewer(el, handlers = {}) {
       clear(doorWarnG);
       for (const it of items) doorWarnG.add(leafMesh(it.corners, it.hit ? 0xb3261e : 0x5b6370, it.hit ? 0.42 : 0.1));
     },
+    /** 후드 후보 미리 보기: [{id, center_xz, yaw_rad, size_m, base_m}]. 옅은 상자 + 점선 테두리 + '후드 후보 · 미확정' 이름표.
+     *  놓은 후드처럼 보이지 않게 모델은 쓰지 않는다. 빈 목록이면 지운다 */
+    setHoodCandidates(list) {
+      for (const c of [...hoodCandG.children]) { hoodCandG.remove(c); c.traverse((o) => { o.geometry?.dispose(); if (!o.isSprite) o.material?.dispose(); }); }
+      for (const c of list || []) {
+        const [w, h, d] = c.size_m, g = new THREE.Group();
+        const box = new THREE.BoxGeometry(w, h, d);
+        const fill = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x5b6370, transparent: true, opacity: 0.1, depthWrite: false }));
+        const edge = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineDashedMaterial({ color: 0x3a4047, dashSize: 0.05, gapSize: 0.035 }));
+        edge.computeLineDistances();
+        fill.position.y = edge.position.y = h / 2;
+        const tag = textSprite("후드 후보 · 미확정", { h: 0.11, bg: "rgba(28,32,36,.86)", fg: "#fff" });
+        tag.position.set(0, -0.09, d / 2 + 0.02);
+        g.add(fill, edge, tag);
+        g.position.set(c.center_xz[0], c.base_m || 0, c.center_xz[1]);
+        g.rotation.y = -((c.yaw_rad ?? Math.PI / 2) - Math.PI / 2);
+        g.userData.hoodCandidate = c.id;
+        hoodCandG.add(g);
+      }
+    },
+    /** 지금 그려 둔 후드 후보의 인덕션 id들 (점검용) */
+    hoodCandidates: () => hoodCandG.children.map((g) => g.userData.hoodCandidate),
     /** 미리 보기 상자 (pose-check 결과). null이면 지운다. */
     setGhost(res) {
       last = { ...last, ghost: res };
@@ -1736,13 +1780,30 @@ export function makeViewer(el, handlers = {}) {
       const v = new THREE.Vector3(x, y, z).project(cam), r = dom.getBoundingClientRect();
       return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
     },
+    /** 여러 개 고른 가구·그룹 윤곽. boxes = [{xz, yaw, w, h, d, y0, group}] */
+    setOutlines(boxes) {
+      for (const c of [...outlineG.children]) { outlineG.remove(c); c.geometry.dispose(); }
+      for (const b of boxes || []) {
+        const pad = 0.015, g = new THREE.EdgesGeometry(new THREE.BoxGeometry(b.w + pad * 2, b.h + pad * 2, b.d + pad * 2));
+        const ln = new THREE.LineSegments(g, b.group ? outlineMats.group : outlineMats.pick);
+        ln.position.set(b.xz[0], (b.y0 || 0) + b.h / 2, b.xz[1]);
+        ln.rotation.y = rotY("placement", b.yaw);
+        ln.renderOrder = 10;
+        ln.userData.outlineOf = b.id;
+        outlineG.add(ln);
+      }
+    },
     /** 집어 들기. item = {kind: "placement"|"object", id, xz, yaw}. grab = 누른 점과 물건 중심의 차이 */
-    hold(item, grabPoint) {
+    hold(item, grabPoint, members = []) {
       api.cancelHold();
       const nodes = heldNodes(item);
       if (!nodes.length) return false;
-      nodes.forEach((n) => { if (n.userData.placementId) n.userData.dirty = true; }); // 들어 옮긴 것은 다시 그릴 때 새로 만든다
-      held = { ...item, nodes: nodes.map((n) => ({ node: n, baseY: n.position.y, orig: n.position.clone(), rot: n.rotation.y })),
+      // 그룹: 같이 드는 구성원 노드 (처음 간격 off). 형상을 합치지 않고 각자 따로 그린 그대로 옮긴다
+      const more = members.flatMap((m) => heldNodes(m).map((n) => ({ node: n, baseY: n.position.y, orig: n.position.clone(), rot: n.rotation.y,
+        off: [n.position.x - item.xz[0], n.position.z - item.xz[1]] })));
+      [...nodes, ...more.map((m) => m.node)].forEach((n) => { if (n.userData.placementId) n.userData.dirty = true; }); // 들어 옮긴 것은 다시 그릴 때 새로 만든다
+      held = { ...item, group: members.length > 0, start: [...item.xz], valid: [...item.xz],
+        nodes: [...nodes.map((n) => ({ node: n, baseY: n.position.y, orig: n.position.clone(), rot: n.rotation.y })), ...more],
         lift: 0, dropping: false, y: nodes[0].position.y,
         // 윗면에 올린 물건은 잡은 높이의 평면을 따라간다 (끌어서 잡으면 누른 자리 차이는 onMove에서 잰다)
         plane: item.surface ? nodes[0].position.y : 0,
@@ -1774,12 +1835,12 @@ export function makeViewer(el, handlers = {}) {
     held: () => held && { kind: held.kind, id: held.id, xz: [...held.xz], yaw: held.yaw, surface: held.surface, y: held.nodes[0]?.node.position.y ?? 0 },
     /** E를 누르고 있는지 (잡은 물건을 마우스로 돌리는 중) */
     spinKey(on) { rotKey = !!on && !!held; },
-    moveHeld(dx, dz) { if (held && held.surface !== "wall") { held.xz = [held.xz[0] + dx, held.xz[1] + dz]; handlers.onHoldMove?.(held, held.xz); } },
-    rotateHeld(dyaw) { if (held && held.surface !== "wall") { held.yaw += dyaw; held.turned = true; held.freeYaw = undefined; handlers.onHoldMove?.(held, held.xz); } }, // 직접 돌렸으면 벽이 다시 돌려놓지 않는다
+    moveHeld(dx, dz) { if (held && held.surface !== "wall") { held.xz = blockHeld([held.xz[0] + dx, held.xz[1] + dz]); handlers.onHoldMove?.(held, held.xz); } },
+    rotateHeld(dyaw) { if (held && held.surface !== "wall" && !held.group) { held.yaw += dyaw; held.turned = true; held.freeYaw = undefined; handlers.onHoldMove?.(held, held.xz); } }, // 직접 돌렸으면 벽이 다시 돌려놓지 않는다
     /** 내려놓기: 마지막 자리를 돌려준다 (저장은 부르는 쪽이) */
     dropHold() {
       if (!held) return null;
-      const out = { kind: held.kind, id: held.id, xz: [...held.xz], yaw: held.yaw, turned: !!held.turned, baseY: held.surface === "wall" ? held.y : held.surface === "product" ? productTopY(held.xz, held.id) : undefined };
+      const out = { kind: held.kind, id: held.id, xz: [...held.xz], start: [...held.start], group: held.group, yaw: held.yaw, turned: !!held.turned, baseY: held.surface === "wall" ? held.y : held.surface === "product" ? productTopY(held.xz, held.id) : undefined };
       held.dropping = true;
       const h = held;
       setTimeout(() => {
@@ -1835,7 +1896,7 @@ export function makeViewer(el, handlers = {}) {
       const size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), aspect = cam.aspect;
       const hidden = [];
       const hide = (o) => { if (o?.visible) { o.visible = false; hidden.push(o); } };
-      [overlay, wifiLayer.group, ghost, need, walkersG, starter, grid, rotRing, stretchG, carveG].forEach(hide); // 채광·와이파이·동선 표시와 고르기 손잡이는 빼고
+      [overlay, wifiLayer.group, ghost, need, walkersG, starter, grid, rotRing, stretchG, carveG, hoodCandG].forEach(hide); // 채광·와이파이·동선 표시와 고르기 손잡이는 빼고
       products.traverse((o) => { if (o.userData.verdictPlate || o.isLineSegments) hide(o); });
       // 화면에 보이는 그대로(같은 비율·같은 구도)를 찍고, 이미지 AI가 받는 3:2 판 가운데에 둔다. 남는 위아래(또는 양옆)는
       // 바탕색으로 채우고, 서버가 결과를 이 자리(frame)만 잘라 돌려준다

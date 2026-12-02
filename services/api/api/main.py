@@ -343,6 +343,7 @@ class MoveIn(BaseModel):
     size_m: Optional[list[float]] = Field(None, min_length=3, max_length=3, description="꾸미기 가구 크기 (m, 폭·높이·깊이)")
     base_m: Optional[float] = Field(None, ge=0, le=10, description="벽걸이 제품을 거는 높이 (바닥에서 밑면까지, m)")
     slot: bool = Field(True, description="빌트인을 가까운 장 줄에 끼워 넣기 (겹친 장은 칸을 내준다)")
+    check: Literal["path", "end", "off"] = Field("path", description="옮기는 길 검사: path 경로 전체, end 도착 자리만(화면이 이미 경로를 본 경우), off 안 봄(되돌리기)")
 
 
 class SiteIn(BaseModel):
@@ -739,6 +740,72 @@ def patch_cabinet(pid: str, plid: str, body: CabinetPatch, s: Service = S):
     return s.set_cabinet(pid, plid, patch)
 
 
+# ---- 인덕션 설치 조건과 후드 (docs/specs/cooktop-hood.md) ----
+class SiteValueIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    mm: float = Field(ge=0, le=5000)
+    origin: Literal["measured", "scan", "design", "mock"] = Field(description="값이 어디서 왔는지: 실측·스캔·설계값·모의 입력")
+
+
+class SiteAnswerIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    state: Literal["ok", "bad", "recirc"]
+    origin: Literal["measured", "mock"]
+
+
+class CooktopValuesIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    cutout_w: Optional[SiteValueIn] = None
+    cutout_d: Optional[SiteValueIn] = None
+    depth_below_top: Optional[SiteValueIn] = None
+    countertop_t: Optional[SiteValueIn] = None
+    bottom_to_support: Optional[SiteValueIn] = None
+    bottom_to_below: Optional[SiteValueIn] = None
+    hood_gap: Optional[SiteValueIn] = None
+
+
+class HoodChecksIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    support: Optional[SiteAnswerIn] = None
+    duct: Optional[SiteAnswerIn] = None
+    power: Optional[SiteAnswerIn] = None
+
+
+class CooktopInstallIn(BaseModel):
+    """준 것만 바꾼다. null을 주면 그 값을 지운다."""
+    model_config = {"extra": "forbid"}
+    config: Optional[Literal["built_in", "freestanding_case", "built_in_case"]] = None
+    case_model: Optional[str] = Field(None, pattern=r"^[A-Z0-9]{4,12}$")
+    below: Optional[Literal["none", "oven", "dishwasher", "other"]] = None
+    hood_need: Optional[Literal["required", "optional"]] = Field(None, description="후드가 꼭 필요한지. null이면 '확인 필요'")
+    hood_need_basis: Optional[Literal["site", "official"]] = None
+    hood_plan: Optional[Literal["new", "none"]] = Field(None, description="new: 후드를 달 계획, none: 달지 않음")
+    hood_kind: Optional[Literal["wall", "island"]] = Field(None, description="후보 후드 방식: 벽부형·천장형")
+    values: Optional[CooktopValuesIn] = None
+    hood_checks: Optional[HoodChecksIn] = None
+
+
+class HoodAddIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    use: Optional[str] = Field(None, description="이미 놓여 있는 후드의 배치 id. 없으면 후보 자리에 새로 놓는다")
+
+
+@app.patch("/api/projects/{pid}/cooktops/{plid}/install")
+def patch_cooktop_install(pid: str, plid: str, body: CooktopInstallIn, s: Service = S):
+    ch = body.model_dump(exclude_unset=True)
+    for k in ("config", "hood_plan", "hood_kind"):
+        if k in ch and ch[k] is None:
+            raise HTTPException(422, f"{k}는 비울 수 없어요")
+    if any((v or {}).get("state") == "recirc" for k, v in (ch.get("hood_checks") or {}).items() if k != "duct"):
+        raise HTTPException(422, "순환식은 배기 경로에만 고를 수 있어요")
+    return s.cooktop_install(pid, plid, ch)
+
+
+@app.post("/api/projects/{pid}/cooktops/{plid}/hood")
+def add_cooktop_hood(pid: str, plid: str, body: HoodAddIn, s: Service = S):
+    return s.hood_add(pid, plid, body.use)
+
+
 @app.put("/api/projects/{pid}/cabinets/{plid}/appliance")
 def cabinet_appliance(pid: str, plid: str, body: CabApplianceIn, s: Service = S):
     return s.set_cabinet_appliance(pid, plid, body.sku, body.resize)
@@ -772,6 +839,9 @@ class RunModule(BaseModel):
     scanned_mm: Optional[MmBox] = Field(None, description="기존 장 안쪽: 스캔에서 잰 값 (실측과 따로 둠)")
     dims_by: Optional[Literal["user"]] = None
     app: Optional[RunApp] = None
+    s_mm: Optional[float] = Field(None, ge=-2000, le=20000, description="정면도 왼쪽 끝에서 이 장 왼쪽 면까지 (absolute일 때). 없으면 빈 자리를 제안")
+    fill: Optional[bool] = Field(None, description="천장까지 마감판 (키큰장·상부장, 기본 켬)")
+    over: Optional[str] = Field(None, max_length=40, description="이 냉장고(놓인 것) 위에 수납장 자리를 잡는다")
 
 
 class RunRows(BaseModel):
@@ -786,6 +856,19 @@ class RunStart(BaseModel):
     wall: float = Field(0, ge=-2000, le=20000)
 
 
+class RunKitchen(BaseModel):
+    model_config = {"extra": "forbid"}
+    scope: Optional[Literal["full", "edit", "fridge"]] = Field(None, description="설계 범위: 주방 전체 / 기존 주방 수정 / 냉장고장만")
+    keep_sink: Optional[bool] = Field(None, description="기존 주방 수정: 다른 곳 싱크대를 그대로 둠")
+    ceiling_mm: Optional[float] = Field(None, ge=1800, le=4000, description="확인한 천장 높이")
+
+
+class RunMove(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: str = Field(max_length=40, description="옮길 냉장고 (장은 따라가지 않는다)")
+    s_mm: float = Field(ge=-2000, le=20000, description="냉장고 본체 왼쪽 면의 정면도 자리")
+
+
 class RunIn(BaseModel):
     model_config = {"extra": "forbid"}
     run_id: Optional[str] = Field(None, max_length=40)
@@ -796,6 +879,9 @@ class RunIn(BaseModel):
     align: bool = Field(False, description="하부 장 상판 높이를 다리 높이로 맞추기 (가전 매입부는 그대로)")
     anchor_app: Optional[str] = Field(None, max_length=40, description="이 가전(이미 놓은 것)이 있던 자리에 가전 장 가운데를 맞춰 세트 시작 위치를 정함")
     align_front: bool = Field(False, description="새로 설계하는 옆 키큰장·하부장 깊이를 가전 장 앞면에 맞추기 (기존 장은 그대로)")
+    absolute: bool = Field(False, description="모듈 자리를 s_mm 절대값으로 (옆 장을 고쳐도 밀리지 않음)")
+    kitchen: Optional[RunKitchen] = None
+    moves: list[RunMove] = Field(default_factory=list, max_length=10)
 
 
 def _run_spec(body: RunIn) -> dict:
@@ -892,7 +978,98 @@ def pose_check(pid: str, body: PoseIn, s: Service = S):
 
 @app.patch("/api/projects/{pid}/placements/{plid}")
 def move(pid: str, plid: str, body: MoveIn, s: Service = S):
-    return s.move_placement(pid, plid, body.center_xz, body.yaw_rad, body.snap, body.color, body.sku, body.size_m, body.hex, body.base_m, body.slot, body.top_hex, body.part)
+    check = {"path": True, "end": "end", "off": False}[body.check]
+    return s.move_placement(pid, plid, body.center_xz, body.yaw_rad, body.snap, body.color, body.sku, body.size_m, body.hex, body.base_m, body.slot, body.top_hex, body.part, check)
+
+
+class GroupIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    ids: list[str] = Field(min_length=1, max_length=40, description="묶을 놓은 가구 placement_id (두 개 이상)")
+
+
+class GroupMoveIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    delta_xz: list[float] = Field(min_length=2, max_length=2, description="그룹 전체를 옮길 거리 (m, 평면 x·y)")
+    check: Literal["path", "end"] = Field("path", description="path 경로 전체 검사, end 도착 자리만 (화면이 이미 경로를 본 경우)")
+
+
+@app.post("/api/projects/{pid}/groups")
+def create_group(pid: str, body: GroupIn, s: Service = S):
+    return s.create_group(pid, body.ids)
+
+
+@app.delete("/api/projects/{pid}/groups/{gid}")
+def delete_group(pid: str, gid: str, s: Service = S):
+    return s.ungroup(pid, gid)
+
+
+@app.post("/api/projects/{pid}/groups/{gid}/move")
+def move_group(pid: str, gid: str, body: GroupMoveIn, s: Service = S):
+    return s.move_group(pid, gid, body.delta_xz, body.check == "end")
+
+
+# ---- 하우니로 시작: 빌트인 주방 비교 (docs/specs/hauni-kitchen.md) ----
+KitchenSlot = Literal["refrigerator", "kimchi", "cooktop", "dishwasher"]
+Sku = Annotated[str, Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")]
+
+
+class KitchenBriefIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    need: list[KitchenSlot] = Field(max_length=4, description="새로 들일 품목")
+    owned: list[Sku] = Field(default_factory=list, max_length=10, description="이미 가진 가전 (금액에 넣지 않음)")
+    purpose: Optional[str] = Field(None, max_length=100)
+
+
+class KitchenPicksIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    slot: KitchenSlot
+    skus: list[Sku] = Field(max_length=3, description="이 품목에서 비교할 모델 (같은 주방에 같이 넣지 않음)")
+    qty: Optional[int] = Field(None, ge=1, le=2, description="같은 품목을 두 대 넣을 때만 2")
+
+
+class KitchenSayIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    text: str = Field(min_length=1, max_length=500)
+
+
+class KitchenLayoutIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    layout: int = Field(0, ge=0, le=5)
+
+
+@app.get("/api/projects/{pid}/kitchen")
+def kitchen(pid: str, s: Service = S):
+    return s.kitchen(pid)
+
+
+@app.put("/api/projects/{pid}/kitchen/brief")
+def kitchen_brief(pid: str, body: KitchenBriefIn, s: Service = S):
+    return s.kitchen_brief(pid, body.need, body.owned, body.purpose)
+
+
+@app.put("/api/projects/{pid}/kitchen/picks")
+def kitchen_picks(pid: str, body: KitchenPicksIn, s: Service = S):
+    return s.kitchen_picks(pid, body.slot, body.skus, body.qty)
+
+
+@app.post("/api/projects/{pid}/kitchen/say")
+def kitchen_say(pid: str, body: KitchenSayIn, s: Service = S):
+    return s.kitchen_say(pid, body.text)
+
+
+@app.post("/api/projects/{pid}/kitchen/cases")
+def kitchen_cases(pid: str, s: Service = S):
+    return s.kitchen_cases(pid)
+
+
+@app.post("/api/projects/{pid}/kitchen/cases/{cid}/preview")
+def kitchen_preview(pid: str, cid: str, body: KitchenLayoutIn, s: Service = S):
+    return s.kitchen_preview(pid, cid, body.layout)
+
+
+@app.post("/api/projects/{pid}/kitchen/cases/{cid}/apply")
+def kitchen_apply(pid: str, cid: str, body: KitchenLayoutIn, s: Service = S):
+    return s.kitchen_apply(pid, cid, body.layout)
 
 
 @app.delete("/api/projects/{pid}/placements/{plid}")

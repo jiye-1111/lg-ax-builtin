@@ -851,3 +851,8 @@ table.techs td { vertical-align: middle; }
   .slot { min-height: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; }
   .samples { grid-template-columns: 1fr 1fr; }
 }
+/* 최근에 만든 집: 하우니로 시작 (직접 놓지 않고 하우니와 고르기) */
+.proj-hauni { display: inline-flex; align-items: center; gap: 5px; margin: -6px 12px 12px; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  color: var(--lg); background: var(--lg-soft); text-decoration: none; width: fit-content; }
+.proj-hauni:hover { background: #f3d9e0; }
+.proj-hauni .ic { width: 15px; height: 15px; margin: 0; }

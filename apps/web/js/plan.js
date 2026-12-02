@@ -70,6 +70,11 @@ export function planView(svg, room, opts = {}) {
     }
   }
   for (const p of opts.placements || []) html += placedSvg(p, sw, opts.selectedPl === p.placement_id);
+  for (const c of opts.hoodCandidates || []) {  // 후드 후보 (미확정): 점선 테두리와 이름표만. 인덕션을 가리지 않게 속은 비운다
+    const [w, , d] = c.size_m, [x, y] = c.center_xz, deg = ((c.yaw_rad - Math.PI / 2) * 180) / Math.PI;
+    html += `<g class="hood-cand" data-cand="${esc(c.id)}"><rect transform="rotate(${deg} ${x} ${y})" x="${x - w / 2}" y="${y - d / 2}" width="${w}" height="${d}" rx="0.02" style="stroke-width:${sw(1.5)}px;stroke-dasharray:${sw(5)} ${sw(4)}"/>
+      <text x="${x}" y="${y - Math.max(w, d) / 2 - sw(5)}" text-anchor="middle" style="font-size:${sw(10)}px">후드 후보 · 미확정</text></g>`;
+  }
   if (opts.northDeg != null) {  // 나침반: 평면도 오른쪽 위
     const r = sw(18), cx = maxX + pad - sw(26), cy = minY - pad + sw(26);
     html += `<g class="compass" transform="rotate(${opts.northDeg} ${cx} ${cy})"><circle cx="${cx}" cy="${cy}" r="${r}" style="stroke-width:${sw(1)}px"/>

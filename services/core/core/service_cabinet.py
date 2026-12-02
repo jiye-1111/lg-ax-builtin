@@ -53,22 +53,22 @@ class CabinetMixin:
             return None
         return r if {"fridge": "refrigerator", "dishwasher": "dishwasher"}[cab["cab"]["kind"]] == r["category"] else None
 
-    def _cab_slot(self, cab: dict, size_m, sku: str | None = None) -> tuple[list[float], float]:
-        """장 안쪽 빈 공간 안의 가전 가운데 (바닥 기준).
+    def _cab_slot(self, cab: dict, size_m, sku: str | None = None, off_mm: float = 0) -> tuple[list[float], float]:
+        """장 안쪽 빈 공간 안의 가전 가운데 (바닥 기준). off_mm: 장은 두고 가전만 옆으로 옮긴 거리 (+ 오른쪽).
         가전 기준 규칙이 있는 모델은 bay.geometry 값 그대로 (판정 그림과 3D가 같은 수): 칸 가운데, 문 앞면을 기준 줄에.
         그 밖에는 옆은 좌우 부재 사이 가운데, 등은 안쪽 뒷면에 붙인다."""
         c = cab["cab"]
         p, o = c["parts"], c["outer_mm"]
         rule = self._bay_rule(cab, sku)
         if rule is not None:
-            g = bay.geometry(rule, c)
+            g = bay.geometry(rule, c, off_mm)
             du, df = g["x_mm"] / 1000, (o["d"] / 2 + g["app_center_z_mm"]) / 1000
         else:
             left = p.get("side_l", 0) + p.get("filler_l", 0) + p.get("end_l", 0)
             right = p.get("side_r", 0) + p.get("filler_r", 0) + p.get("end_r", 0)
             if c["kind"] == "tvwall":  # TV 칸은 좌우 키큰 수납 사이 가운데
                 left = right = p.get("side_w", 0)
-            du = (left - right) / 2 / 1000
+            du = (left - right) / 2 / 1000 + off_mm / 1000
             df = (-o["d"] / 2 + p.get("back", 0)) / 1000 + size_m[2] / 2
         u, f = _uf(cab["yaw_rad"])
         x, z = cab["center_xz"]
@@ -202,7 +202,8 @@ class CabinetMixin:
         prod = self.catalog.get(app["sku"])
         rule = self._bay_rule(cab, prod.sku)
         if rule is not None:  # 가전 기준 맞춤장 (docs/specs/appliance-bay.md)
-            return bay.as_check(bay.review(rule, prod, c, self._bay_ctx(p, cab, rule, room)), prod)
+            ctx = {**self._bay_ctx(p, cab, rule, room), "offset_mm": app.get("cab_off_mm") or 0}
+            return bay.as_check(bay.review(rule, prod, c, ctx), prod)
         return judge(prod, c, self.cab_rules.get(prod.sku), self._cab_neighbours(p, cab))
 
     def _cabinets_sync(self, p: dict, room=None) -> None:
@@ -219,7 +220,7 @@ class CabinetMixin:
                 y.pop("in_cab", None)
                 continue
             if host is not None:
-                y["center_xz"], y["yaw_rad"] = self._cab_slot(host, y["size_m"], y["sku"])
+                y["center_xz"], y["yaw_rad"] = self._cab_slot(host, y["size_m"], y["sku"], y.get("cab_off_mm") or 0)
                 y["base_m"] = round((host.get("base_m") or 0) + cavity_floor_mm(host["cab"]) / 1000, 3)  # 오븐 칸·TV 칸은 그 칸 밑에
                 y["on"], y["wall_id"], y["zone_id"] = None, None, None
                 y.pop("slot", None)

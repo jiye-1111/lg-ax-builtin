@@ -1,8 +1,8 @@
-// 벽면 맞춤가구 편집기 점검 (docs/specs/wall-run.md 완료 조건):
-// 1. 냉장고 카드 '맞춤장 만들기' → 이미 놓은 냉장고를 감싼 열린 냉장고장이 3D 미리보기에, 확정해도 냉장고는 하나
-// 2. 주방: 팬트리 + 냉장고장 + 싱크 하부장 + 식기세척기 자리 + 위 유리 상부장. 순서·폭을 바꾸면 3D와 사용 폭이 바뀐다
-// 3. 거실: TV 하부장·책장·유리장 (구매 흐름 없이), 장마다 색·폭 바꾸기
-// 4. 장을 옮겨 창·문을 막으면 판정과 까닭이 바뀌고, 취소하면 그대로. 확정한 세트는 다시 열어도 남는다
+// 벽면 맞춤가구 편집기 점검 (docs/specs/wall-run.md 완료 조건, 하나씩 조립하는 흐름):
+// 1. 빈 벽을 골라도 장이 0개. '아직 배치하지 않은 필수 구성'의 싱크대 + 추가 → 미리보기 → 놓기로 싱크대 하나만
+// 2. 냉장고를 먼저 두고, 냉장고 위 수납장과 옆 팬트리를 따로 놓는다. 정면도에서 장 윗면 + 마감판이 천장에 맞고, 창·문을 막지 않는다
+// 3. 냉장고만 옮기면 장 자리·크기는 그대로, 냉장고 결과만 바뀐다. 냉장고 위 공간이 모자라면 수납장을 억지로 넣지 않는다
+// 4. 지우면 필수 목록에 다시 뜨고, '기존 싱크대 유지'는 유지로. 저장 → 새로고침 후에도 순서·위치·마감·냉장고 자리가 그대로
 //   uv run lgb-api            (다른 창)
 //   node tests/e2e/wall_run.js [http://localhost:8000] [스크린샷 폴더]
 const { chromium } = require("playwright");
@@ -11,11 +11,12 @@ const path = require("path");
 const BASE = process.argv[2] || "http://localhost:8000";
 const SHOTS = process.argv[3] || "";
 const ROOT = path.resolve(__dirname, "../..");
-const FRIDGE = "G646GBB031";
+const FRIDGE = "G646GBB341"; // LG 공식 설치 조건(schema 2)이 있는 모델
 let failed = 0;
+const T0 = Date.now();
 const check = (name, ok, info = "") => {
   if (!ok) failed += 1;
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${info ? "  · " + info : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  [${Math.round((Date.now() - T0) / 1000)}s] ${name}${info ? "  · " + info : ""}`);
 };
 
 (async () => {
@@ -24,8 +25,8 @@ const check = (name, ok, info = "") => {
   await ctx.addInitScript(() => { try { localStorage.setItem("lgb.tour.v1", "1"); } catch { /* 안내만 건너뛴다 */ } });
   const page = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e.stack || e).split("\n").slice(0, 3).join(" ")));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => console.log("PAGEERR", String(e.stack || e).slice(0, 300)) || errors.push(String(e.stack || e).split("\n").slice(0, 3).join(" ")));
+  page.on("console", (m) => { if (m.type() === "error" && !/422|400/.test(m.text())) errors.push(m.text()); });
   const wait = (ms) => page.waitForTimeout(ms);
   const api = (url, body, method = "POST") => page.evaluate(async ([u, b, m]) => {
     const r = await fetch(u, { method: m, headers: { "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
@@ -41,11 +42,22 @@ const check = (name, ok, info = "") => {
   // 미리보기가 다시 올 때까지: 정면도를 표시해 두고 새로 그려지길 기다린다
   let ver = "";
   const mark = async () => { ver = await page.evaluate(() => document.getElementById("runEd")?.dataset.ver || ""); };
-  const fresh = () => page.waitForFunction((v) => { const e = document.getElementById("runEd"); return e && e.dataset.ver && e.dataset.ver !== v && document.getElementById("elSvg"); }, ver, { timeout: 45000 }).catch(() => {});
-  const act = async (fn) => { await mark(); await fn(); await fresh(); await wait(400); };
+  const fresh = () => page.waitForFunction((v) => { const e = document.getElementById("runEd"); return e && e.dataset.ver && e.dataset.ver !== v; }, ver, { timeout: 45000 }).catch(() => {});
+  const act = async (fn) => { await mark(); await fn(); await fresh(); await wait(500); };
   const click = (sel) => act(() => page.$eval(sel, (b) => b.click()));
-  const usage = () => page.$eval(".re-usage", (e) => e.textContent).catch(() => "");
-  const preview = () => page.evaluate(() => [...document.querySelectorAll(".el-mod")].map((g) => g.getAttribute("aria-label")));
+  const setNum = (sel, v) => act(() => page.$eval(sel, (el, x) => { el.value = String(x); el.dispatchEvent(new Event("change", { bubbles: true })); }, v));
+  const tap = async (sel) => { await page.$eval(sel, (g) => { g.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })); }); await wait(500); };
+  const mods = () => page.evaluate(() => [...document.querySelectorAll(".el-mod")].map((g) => ({ label: g.getAttribute("aria-label"), pend: g.classList.contains("pend") })));
+  const missing = () => page.evaluate(() => [...document.querySelectorAll(".re-need b")].map((b) => b.textContent));
+  const savedCabs = async (pid) => (await project(pid)).scene_state.placements.filter((x) => x.cab);
+  const openEditor = async () => {
+    await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
+    for (let i = 0; i < 10; i++) { // 맞춤가구 목록을 다 불러오기 전에 누르면 안 열린다
+      await page.$eval("[data-run-new]", (b) => b.click()).catch(() => {});
+      if (await page.waitForSelector(".run-ed.compact .re-step", { timeout: 3000 }).catch(() => null)) return;
+      await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()).catch(() => {});
+    }
+  };
   // 3D에서 벽을 눌러 고른다 (목록 없음). 그 벽이 맨 앞에 보이는 화면 점을 받아 실제로 클릭한다
   const clickWall = async (wid) => {
     await page.waitForSelector(".run-ed.compact .re-step", { timeout: 15000 });
@@ -56,14 +68,13 @@ const check = (name, ok, info = "") => {
     await mark();
     await page.mouse.click(at[0], at[1]);
     const want = `벽 ${room.walls.findIndex((w) => w.wall_id === wid) + 1}`;
-    await page.waitForFunction((t) => (document.querySelector(".re-head h2")?.textContent || "").endsWith(t), want, { timeout: 15000 }).catch(() => {});
-    const got = await page.$eval(".re-head h2", (e) => e.textContent);
-    check("벽을 누르면 그 벽이 골라진다", got.endsWith(want), `${want} → ${got}`);
-    // 누르면 기본 세트가 바로 놓인다 (고르는 단계 없음)
+    await page.waitForFunction((t) => (document.querySelector(".re-head h2")?.textContent || "").startsWith(t), want, { timeout: 15000 }).catch(() => {});
+    const got = await page.$eval(".re-head h2", (e) => e.textContent).catch(() => "");
+    check(`벽을 누르면 그 벽(${want})이 골라진다`, got.startsWith(want), got);
     await page.waitForSelector("#elSvg", { timeout: 60000 }).catch(() => {}); await fresh(); await wait(800);
   };
-  const starter = (id) => act(() => page.$eval("#reStarter", (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, id));
-  const scenePls = () => page.evaluate(() => window.__lgbScene?.() || null);
+  const otherWall = async (wid) => { await page.$eval("#reWall", (b) => b.click()); await wait(800); await clickWall(wid); };
+  const closeEd = async () => { await page.$eval("#reCancel", (b) => b.click()); await page.waitForSelector("#runEd[hidden]", { state: "attached", timeout: 60000 }).catch(() => {}); await wait(2500); };
 
   await page.goto(BASE + "/#/");
   await page.setInputFiles("#file", path.join(ROOT, "data/samples/ugscan_2026-11-18.usdz"));
@@ -75,141 +86,158 @@ const check = (name, ok, info = "") => {
   const len = (w) => Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
   const ops = (w) => room.openings.filter((o) => o.wall_id === w.wall_id);
   const byLen = [...room.walls].sort((a, b) => len(b) - len(a));
-  const doorWall = room.walls.find((w) => ops(w).length) || null;
+  const segD = (p, w) => {
+    const [ax, az] = w.start, [bx, bz] = w.end, dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(p[0] - ax - t * dx, p[1] - az - t * dz);
+  };
 
-  // ---- 1. 냉장고 카드 → 놓인 냉장고 감싸기 ----
+  // 냉장고는 미리 벽에 둔다 (2번에서 쓴다)
   const fr = await api(`/api/projects/${pid}/auto-place`, { sku: FRIDGE });
   const fid = fr.placement?.placement_id;
+  const FWALL = [...room.walls].sort((a, b) => segD(fr.placement.center_xz, a) - segD(fr.placement.center_xz, b))[0];
+  const sinkWall = byLen.find((w) => w !== FWALL && len(w) > 2.4) || byLen[0];
   await loaded();
-  await page.$eval('#libTabs [data-tab="lg"]', (b) => b.click()); await wait(400);
-  await page.evaluate((sku) => (document.querySelector(`[data-sku="${sku}"]`) || document.querySelector(`[data-sugg="${sku}"]`))?.click(), FRIDGE);
-  await page.waitForSelector("#pdCab", { timeout: 15000 }).catch(() => {});
-  const label = await page.$eval("#pdCab", (b) => b.textContent).catch(() => "");
-  check("냉장고 상세 스펙 아래에 '맞춤장 만들기' 버튼", label.includes("맞춤장 만들기"), label);
-  await mark();
-  await page.$eval("#pdCab", (b) => b.click()).catch(() => {});
-  await page.waitForSelector("#elSvg", { timeout: 60000 }).catch(() => {});
-  await fresh(); await wait(1500);
-  const note = await page.$eval(".re-note", (e) => e.textContent).catch(() => "");
-  check("편집기가 놓인 냉장고 자리 벽으로 열리고, 새로 놓지 않는다고 알린다", note.includes("새로 놓지 않아요"), note);
-  const pv1 = await page.evaluate(() => [...document.querySelectorAll(".el-mod")].length);
-  const fridgesInPreview = await page.evaluate((sku) => window.__lgbScene().filter((x) => x.sku === sku).length, FRIDGE);
-  const linked = await page.evaluate((id) => window.__lgbScene().find((x) => x.placement_id === id)?.in_cab, fid);
-  check("미리보기: 냉장고장이 생기고 그 냉장고가 장 안에 (중복 없음)", pv1 === 1 && fridgesInPreview === 1 && !!linked, `장 ${pv1} · 냉장고 ${fridgesInPreview}`);
-  const saved0 = (await project(pid)).scene_state.placements.filter((x) => x.cab).length;
-  check("미리보기는 저장하지 않는다", saved0 === 0);
-  const fitTxt = await page.$eval(".re-results", (e) => e.textContent).catch(() => "");
-  check("결과가 셋으로 나뉜다 (들어가요? / 문·서랍 / 전기·급배수·방열)", ["들어가요?", "문·서랍이 열려요?", "전기·급배수·방열"].every((t) => fitTxt.includes(t)) && /적합/.test(fitTxt), fitTxt.slice(0, 120));
-  await shot("run_fridge_preview.png");
-  await page.$eval("#reOk", (b) => b.click());
-  await page.waitForSelector("#runEd[hidden]", { state: "attached", timeout: 60000 }).catch(() => {});
-  await wait(2500);
-  let pls = (await project(pid)).scene_state.placements;
-  const frCount = pls.filter((x) => x.sku === FRIDGE).length, frNow = pls.find((x) => x.placement_id === fid);
-  const fcab = pls.find((x) => x.placement_id === frNow?.in_cab);
-  check("확정: 냉장고는 하나, 원래 냉장고가 열린 냉장고장 안", frCount === 1 && fcab?.cab?.kind === "fridge" && frNow.cab_made === false, `${frCount}개`);
-  check("냉장고장 판정은 LG 공식 기준", fcab?.cab_check?.rule_id === "fitmax-g646", fcab?.cab_check?.verdict);
 
-  // ---- 2. 주방 벽: 시작 세트 → 순서·폭 ----
-  const FWALL = fcab?.wall_id; // 냉장고장을 놓은 벽은 빼고 고른다
-  const kitchenWall = byLen.find((w) => !ops(w).length && len(w) > 3.5 && w.wall_id !== FWALL) || byLen.find((w) => w.wall_id !== FWALL);
-  const livingWall = byLen.find((w) => w !== kitchenWall && w.wall_id !== FWALL && len(w) > 3) || byLen[1];
-  await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
-  await page.$eval("[data-run-new]", (b) => b.click());
-  await clickWall(kitchenWall.wall_id);
-  await shot("run_start.png");
-  let names = await preview();
-  check("벽을 누르자 주방 세트가 바로 놓인다: 팬트리·냉장고장·싱크·식기세척기 자리 + 위 유리 상부장", ["선반형 팬트리", "냉장고·김치냉장고장", "싱크 하부장 800", "식기세척기 자리", "투명 유리 상부장"].every((n) => names.includes(n)), names.join(" · "));
-  const u0 = await usage();
-  // 3단 서랍장 폭 600 → 800
-  const drawerId = await page.evaluate(() => [...document.querySelectorAll(".el-mod")].find((g) => g.getAttribute("aria-label") === "3단 서랍장")?.dataset.mid);
-  await act(() => page.evaluate((id) => { const g = document.querySelector(`.el-mod[data-mid="${id}"]`); g.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10, pointerId: 1 })); g.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 10, clientY: 10, pointerId: 1 })); }, drawerId));
-  const hasProps = await page.$('[data-w="800"]');
-  if (hasProps) await click('[data-w="800"]');
-  const u1 = await usage();
-  check("폭을 바꾸면 사용 폭이 바로 바뀐다", !!hasProps && u0 !== u1 && /하부·키큰장 [\d,]+ mm 사용/.test(u1), `${u0} → ${u1}`);
-  // 순서: 고른 장을 왼쪽으로
-  const before = (await preview()).join("|");
-  await click('[data-act="left"]');
-  const after = (await preview()).join("|");
-  check("순서를 바꾸면 정면도·3D 순서가 바뀐다", before !== after, after.split("|").slice(0, 4).join(" · "));
-  const in3d = await page.evaluate(() => window.__lgbScene().filter((x) => x.cab?.run).length);
-  check("3D 미리보기에 세트 장이 다 보인다", in3d >= 8, `${in3d}개`);
-  await shot("run_kitchen.png");
-  await page.$eval("#reOk", (b) => b.click());
-  await page.waitForSelector("#runEd[hidden]", { state: "attached", timeout: 60000 }).catch(() => {});
-  await wait(2500);
-  let st = (await project(pid)).scene_state;
-  check("주방 세트 확정", st.cab_runs.length === 2, `${st.cab_runs.length}개 세트`);
+  // ---- 1. 빈 벽 → 장 0개 → 싱크대 하나 ----
+  await openEditor();
+  await clickWall(sinkWall.wall_id);
+  let m = await mods();
+  check("빈 벽을 골라도 장이 생기지 않는다 (0개)", m.length === 0 && (await savedCabs(pid)).length === 0, `${m.length}개`);
+  const emptyCta = await page.$("#reAddBig");
+  check("빈 벽에는 '+ 가구 추가'와 놓을 수 있는 구간이 보인다", !!emptyCta && (await page.$$(".el-free")).length > 0);
+  let miss = await missing();
+  check("상단 '아직 배치하지 않은 필수 구성'에 싱크대 (필수)", miss.includes("싱크대") && (await page.$eval(".re-need", (e) => e.textContent)).includes("필수"), miss.join(","));
+  await shot("run_empty.png");
+  await click('[data-need="sink_800"]');
+  m = await mods();
+  check("+ 추가는 바로 놓지 않고 미리보기만 (저장 0개)", m.length === 1 && m[0].pend && (await savedCabs(pid)).length === 0, m.map((x) => x.label).join(","));
+  const chip = await page.$eval(".re-req", (e) => e.textContent);
+  check("미리보기 중에는 싱크대가 필수 목록에 '미리보는 중'으로 남는다", chip.includes("싱크대") && chip.includes("미리보는 중"));
+  await shot("run_sink_preview.png");
+  await click("#rePlace");
+  let cabs = await savedCabs(pid);
+  m = await mods();
+  check("'여기에 놓기'로 싱크대 하나만 저장", cabs.length === 1 && cabs[0].cab.kind === "sink" && m.length === 1 && !m[0].pend, `${cabs.length}개`);
+  miss = await missing();
+  check("놓으면 필수 목록에서 싱크대가 빠진다", !miss.includes("싱크대"), miss.join(",") || "없음");
+  // 취소하면 아무것도 안 남는다
+  await page.$eval("#reAddBtn", (b) => b.click()); await wait(300);
+  await click('[data-add="base_drawer3"]').catch(() => click("[data-add]"));
+  await click("#rePendCancel");
+  check("미리보기에서 취소하면 아무것도 추가되지 않는다", (await mods()).length === 1 && (await savedCabs(pid)).length === 1);
+  // 벽을 바꿨다 다시 골라도 지우거나 겹치지 않는다
+  await otherWall(FWALL.wall_id);
+  await otherWall(sinkWall.wall_id);
+  m = await mods();
+  check("벽을 바꿨다 다시 골라도 싱크대는 그대로 하나", m.length === 1 && (await savedCabs(pid)).length === 1, `${m.length}개`);
 
-  // ---- 3. 거실: TV 하부장·책장·유리장, 색·폭 ----
-  await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
-  await page.$eval("[data-run-new]", (b) => b.click());
-  await clickWall(livingWall.wall_id);
-  await starter("empty");
-  await page.$eval('[data-palroom="living"]', (b) => b.click()); await wait(300);
-  for (const id of ["living_bookshelf", "tv_base_1800", "living_glass"]) await click(`[data-add="${id}"]`);
-  names = await preview();
-  check("거실 장 셋이 나란히", names.join(",") === "오픈 책장,TV 하부장 1800,투명 유리 진열장", names.join(" · "));
-  // 고른 장(마지막 유리장) 색, 그리고 TV 하부장 폭
+  // ---- 2. 냉장고 → 위 수납장 → 옆 팬트리 ----
+  await otherWall(FWALL.wall_id);
+  check("냉장고가 정면도에 보인다 (장이 아니라 냉장고로)", !!(await page.$(`.el-fr[data-fid="${fid}"]`)) && (await mods()).length === 0);
+  // 천장 높이 확인 (스캔 값 그대로 / 없으면 2,400 입력)
+  if (!(await page.$("#reCeilOk"))) { await page.$eval("#reCeilEdit", (b) => b.click()); await wait(400); }
+  if (await page.$("#reCeilOk")) await click("#reCeilOk");
+  else if (await page.$("#reCeilIn")) await setNum("#reCeilIn", 2400);
+  const ceil = await page.evaluate(() => { const t = document.querySelector(".el-ceil text")?.textContent || ""; return Number(t.replace(/[^\d]/g, "")) || null; });
+  check("천장 높이를 확인하면 정면도에 천장선", !!ceil, `${ceil} mm`);
+  await tap(`.el-fr[data-fid="${fid}"]`);
+  const frTxt = await page.$eval(".re-props", (e) => e.textContent).catch(() => "");
+  check("냉장고를 고르면 옆·위 여유와 문 열림을 공식 기준으로 보여 준다", /냉장고 위 여유/.test(frTxt) && /문 \d+° 열림/.test(frTxt), frTxt.slice(0, 80));
+  await click("#reOverAdd");
+  m = await mods();
+  check("'냉장고 위 수납장 추가'는 미리보기로 하나", m.length === 1 && m[0].pend && m[0].label.startsWith("냉장고 위 수납장"), m.map((x) => x.label).join(","));
+  await click("#rePlace");
+  await page.$eval("#reAddBtn", (b) => b.click()); await wait(300);
+  await click('[data-add="tall_pantry"]');
+  await shot("run_pantry_preview.png");
+  await click("#rePlace");
+  cabs = (await savedCabs(pid)).filter((x) => x.wall_id === FWALL.wall_id || x.cab?.run);
+  const over = cabs.find((x) => x.cab.preset === "over_fridge"), pantry = cabs.find((x) => x.cab.preset === "tall_pantry");
+  check("냉장고 위 수납장과 팬트리가 따로 저장된다", !!over && !!pantry, cabs.map((x) => x.cab.preset).join(","));
+  // 정면도: 장 윗면 + 마감판 = 천장
+  const tops = await page.evaluate(() => [...document.querySelectorAll(".el-mod")].map((g) => {
+    const f = g.querySelector(".el-fill"), b = g.querySelector(".el-body");
+    return { label: g.getAttribute("aria-label"), top: -Number((f || b).getAttribute("y")), fill: f ? Number(f.getAttribute("height")) : 0 };
+  }));
+  check("정면도: 팬트리·냉장고 위 수납장 윗면 + 마감판이 천장에 맞는다", tops.length === 2 && tops.every((t) => Math.abs(t.top - ceil) <= 1), tops.map((t) => `${t.label} ${Math.round(t.top)} (마감 ${Math.round(t.fill)})`).join(" · "));
+  check("3D에도 천장 마감판이 따로 있다", (over.cab.top_fill_mm || 0) + (pantry.cab.top_fill_mm || 0) > 0, `위 수납장 ${over.cab.top_fill_mm} · 팬트리 ${pantry.cab.top_fill_mm}`);
+  const sideTxt = await page.$eval(".re-side", (e) => e.textContent);
+  check("창·문·작업 공간을 막지 않는다", !/창문을 가려요|문을 막아요|통로를 막아요|겹쳐요/.test(sideTxt), (sideTxt.match(/[^.]{0,30}(가려요|막아요|겹쳐요)/) || ["문제 없음"])[0]);
+  await shot("run_fridge_wall.png");
+
+  // ---- 3. 냉장고만 옮기기 ----
+  const before = Object.fromEntries((await savedCabs(pid)).map((x) => [x.placement_id, JSON.stringify([x.center_xz, x.cab.outer_mm, x.cab.base_mm])]));
+  const fr0 = (await project(pid)).scene_state.placements.find((x) => x.placement_id === fid);
+  await tap(`.el-fr[data-fid="${fid}"]`);
+  const res0 = await page.$eval(".re-props .re-results", (e) => e.textContent).catch(() => "");
+  const s0 = Number(await page.$eval("#reFrPos", (e) => e.value));
+  await setNum("#reFrPos", s0 - 120);
+  const res1 = await page.$eval(".re-props .re-results", (e) => e.textContent).catch(() => "");
+  check("냉장고를 옮기면 여유·문 결과가 다시 계산된다", res0 !== res1, res1.slice(0, 90));
+  await click("#reOk");
+  const after = Object.fromEntries((await savedCabs(pid)).map((x) => [x.placement_id, JSON.stringify([x.center_xz, x.cab.outer_mm, x.cab.base_mm])]));
+  const fr1 = (await project(pid)).scene_state.placements.find((x) => x.placement_id === fid);
+  check("냉장고만 움직이고 장 위치·크기는 그대로", JSON.stringify(before) === JSON.stringify(after) && JSON.stringify(fr0.center_xz) !== JSON.stringify(fr1.center_xz),
+    `냉장고 ${fr0.center_xz.map((v) => v.toFixed(2))} → ${fr1.center_xz.map((v) => v.toFixed(2))}`);
+  check("냉장고 크기는 줄이지 않는다", JSON.stringify(fr0.size_m) === JSON.stringify(fr1.size_m));
+  await shot("run_fridge_moved.png");
+  // 냉장고 위 공간이 모자라면: 위 수납장을 지우고 천장을 2,000 mm로 두면 추가가 거절된다
+  const overMid = await page.evaluate(() => [...document.querySelectorAll(".el-mod")].find((g) => g.getAttribute("aria-label").startsWith("냉장고 위"))?.dataset.mid);
+  await tap(`.el-mod[data-mid="${overMid}"]`);
+  await click('[data-act="del"]');
+  await page.$eval("#reCeilEdit", (b) => b.click()).catch(() => {}); await wait(300);
+  await setNum("#reCeilIn", 2000);
+  await tap(`.el-fr[data-fid="${fid}"]`);
+  await click("#reOverAdd");
+  await wait(800);
+  const toast = await page.evaluate(() => document.getElementById("toast")?.textContent || document.body.innerText.match(/냉장고 위 공간이[^\n]*/)?.[0] || "");
+  m = await mods();
+  check("냉장고 위 공간이 모자라면 수납장을 넣지 않고 까닭을 알린다", !m.some((x) => x.label.startsWith("냉장고 위")) && /냉장고 위 공간/.test(toast), toast.slice(0, 70));
+  // 천장은 다시 원래대로, 위 수납장 삭제는 저장하지 않는다
+  await setNum("#reCeilIn", ceil).catch(() => {});
+
+  // ---- 4. 필수 목록: 지우기 · 유지 · 저장 후 새로고침 ----
+  // 저장 안 한 변경(위 수납장 삭제)은 버리고 닫는다
+  await page.$eval("#reCancel", (b) => b.click()); await wait(400);
+  if (await page.$("#reLeaveDrop")) await page.$eval("#reLeaveDrop", (b) => b.click());
+  await page.waitForSelector("#runEd[hidden]", { state: "attached", timeout: 60000 }).catch(() => {}); await wait(2500);
+  check("저장하지 않고 닫으면 지운 위 수납장이 남아 있다", (await savedCabs(pid)).some((x) => x.cab.preset === "over_fridge"));
+  await openEditor();
+  await clickWall(sinkWall.wall_id);
+  const sinkMid = await page.evaluate(() => document.querySelector(".el-mod")?.dataset.mid);
+  await tap(`.el-mod[data-mid="${sinkMid}"]`);
+  await click('[data-act="del"]');
+  miss = await missing();
+  check("싱크대를 지우면 필수 목록에 다시 뜬다", miss.includes("싱크대"), miss.join(","));
+  await click('[data-scope="edit"]');
+  await act(() => page.$eval("#reKeepSink", (el) => { el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); }));
+  miss = await missing();
+  const kept = await page.$eval(".re-results", (e) => e.textContent).catch(() => "");
+  check("'기존 주방 수정' + 기존 싱크대 유지 → 싱크대는 '기존 것 유지'", !miss.includes("싱크대") && kept.includes("기존 것 유지"), miss.join(",") || "빠진 것 없음");
+  await click("#reOk");
+  await page.$eval("#reAddBtn", (b) => b.click()); await wait(300);
+  await click('[data-add="base_drawer3"]');
+  await click("#rePlace");
   await click('[data-sw="front"][data-fin="walnut"]');
-  const tvId = await page.evaluate(() => [...document.querySelectorAll(".el-mod")].find((g) => g.getAttribute("aria-label") === "TV 하부장 1800")?.dataset.mid);
-  await act(() => page.evaluate((id) => { const g = document.querySelector(`.el-mod[data-mid="${id}"]`); g.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); g.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })); }, tvId));
-  await click('[data-w="1200"]');
-  await click('[data-sw="front"][data-fin="lightoak"]');
-  const orderBefore = (await page.$eval("#orderBtn", (b) => b.textContent).catch(() => ""));
-  await shot("run_living.png");
-  await page.$eval("#reOk", (b) => b.click());
-  await page.waitForSelector("#runEd[hidden]", { state: "attached", timeout: 60000 }).catch(() => {});
-  await wait(2500);
-  st = (await project(pid)).scene_state;
-  const living = st.placements.filter((x) => x.cab?.run && st.cab_runs.find((r) => r.run_id === x.cab.run.id)?.room === "living");
-  const tv = living.find((x) => x.cab.preset === "tv_base_1800"), glass = living.find((x) => x.cab.preset === "living_glass");
-  check("거실 장마다 색·폭이 따로 저장된다", tv?.cab.outer_mm.w === 1200 && tv.cab.finish.front === "lightoak" && glass?.cab.finish.front === "walnut", `${tv?.cab.outer_mm.w} ${tv?.cab.finish.front} / ${glass?.cab.finish.front}`);
-  check("거실 장은 구매 흐름에 안 들어간다 (꾸미기 가구)", living.length === 3 && living.every((x) => x.kind === "decor"), orderBefore);
-
-  // ---- 4. 막기 → 판정·까닭 → 취소 → 다시 열기 ----
-  if (doorWall) {
-    const o = ops(doorWall)[0];
-    await page.$eval('#libTabs [data-tab="furniture"]', (b) => b.click()); await wait(400);
-    await page.$eval("[data-run-new]", (b) => b.click());
-    await clickWall(doorWall.wall_id);
-    await starter("storage");
-    const opS = await page.evaluate(() => [...document.querySelectorAll(".el-win rect, .el-door rect")].map((r) => +r.getAttribute("x")));
-    // 시작 위치를 그 창·문 자리로 → 막는다고 나와야
-    await act(() => page.$eval("#reS0", (el, v) => { el.value = String(v); el.dispatchEvent(new Event("change", { bubbles: true })); }, Math.max(0, Math.round(opS[0] || o.offset_m * 1000) - 100)));
-    const issues = await page.$eval(".run-ed", (e) => e.textContent);
-    check("창·문을 막으면 자리와 까닭이 나온다", /창문을 가려요|문을 막아요|통로를 막아요/.test(issues), (issues.match(/[^.]*(가려요|막아요)/) || [""])[0].slice(-40));
-    await shot("run_blocked.png");
-    const runsBefore = (await project(pid)).scene_state.cab_runs.length;
-    await page.$eval("#reCancel", (b) => b.click()); await wait(1500);
-    const scene = await page.evaluate(() => window.__lgbScene().filter((x) => String(x.placement_id).startsWith("new")).length);
-    check("취소하면 미리보기 장이 사라지고 저장도 안 된다", scene === 0 && (await project(pid)).scene_state.cab_runs.length === runsBefore);
-  } else console.log("SKIP  문·창 있는 벽이 없음");
-  // 세트 장 하나를 좁혀 냉장고 문이 막히는지: 냉장고장 외경 폭을 줄이면 판정이 바뀐다
-  st = (await project(pid)).scene_state;
-  const fc = st.placements.find((x) => x.cab?.kind === "fridge" && x.cab.run);
-  if (fc) {
-    const r = await api(`/api/projects/${pid}/cabinets/${fc.placement_id}`, { outer_mm: { w: 900 } }, "PATCH");
-    const after2 = r.placement?.cab_check;
-    check("냉장고장을 좁히면 판정과 까닭이 바뀐다", after2?.verdict === "no_fit" && /부족/.test(after2.summary), after2?.summary);
-    await api(`/api/projects/${pid}/cabinets/${fc.placement_id}`, { outer_mm: { w: fc.cab.outer_mm.w } }, "PATCH");
-  }
+  await click("#reOk");
+  await shot("run_required.png");
+  const snap = async () => {
+    const ss = (await project(pid)).scene_state;
+    return JSON.stringify({ runs: ss.cab_runs.map((r) => [r.wall_id, r.rows]), cabs: ss.placements.filter((x) => x.cab).map((x) => [x.placement_id, x.center_xz, x.cab.outer_mm, x.cab.finish, x.cab.top_fill_mm]).sort(),
+      fridge: ss.placements.find((x) => x.placement_id === fid)?.center_xz, kitchen: ss.kitchen });
+  };
+  const s1 = await snap();
+  await closeEd();
   await loaded();
-  await page.waitForFunction(() => window.__lgbScene?.().some((x) => x.cab?.run), null, { timeout: 60000 }).catch(() => {});
-  st = (await project(pid)).scene_state;
-  const n3d = await page.evaluate(() => window.__lgbScene().filter((x) => x.cab?.run).length);
-  check("다시 열어도 확정한 세트가 남는다 (3D에도)", st.cab_runs.length === 3 && n3d === st.placements.filter((x) => x.cab?.run).length, `${st.cab_runs.length}개 세트 · 3D 장 ${n3d}`);
-  // 세트 장을 고르면 '벽면 세트 편집'으로 다시 연다
-  const one = st.placements.find((x) => x.cab?.run);
-  await page.evaluate((id) => window.__lgbSelect?.(id), one.placement_id); await wait(1500);
-  check("세트 장을 고르면 '벽면 세트 편집' 버튼", !!(await page.$("#cabRunEdit")));
-  await mark();
-  await page.$eval("#cabRunEdit", (b) => b.click()).catch(() => {});
-  await page.waitForSelector("#elSvg", { timeout: 60000 }).catch(() => {}); await fresh(); await wait(800);
-  check("저장된 세트를 같은 순서로 다시 편집", (await preview()).length >= 1);
+  const s2 = await snap();
+  check("저장 → 새로고침 후에도 순서·위치·마감·냉장고 자리·범위가 그대로", s1 === s2 && /walnut/.test(s2) && /"scope":"edit"/.test(s2));
+  await openEditor();
+  await clickWall(FWALL.wall_id);
+  m = await mods();
+  check("다시 열어도 같은 장을 그대로 불러온다 (새로 만들지 않음)", m.length === 2 && !!(await page.$(`.el-fr[data-fid="${fid}"]`)), m.map((x) => x.label).join(","));
   await shot("run_reopen.png");
-  await page.$eval("#reCancel", (b) => b.click()).catch(() => {});
+  await closeEd();
   check("화면 오류 없음", errors.length === 0, errors.slice(0, 3).join(" | "));
   await browser.close();
   console.log(failed ? `\n${failed}개 실패` : "\n모두 통과");

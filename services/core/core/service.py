@@ -40,6 +40,9 @@ from .models import MeasuredDims, Product, Room, Zone
 from .service_addons import AddonMixin
 from .service_cabinet import CabinetMixin
 from .service_combos import ComboMixin
+from .service_cooktop import CooktopMixin
+from .service_groups import GroupMixin
+from .service_kitchen import KitchenMixin
 from .service_life import LifeMixin
 from .service_photoreal import PhotorealMixin
 from .service_runs import RunMixin
@@ -130,7 +133,7 @@ class Catalog:
 
 
 # ---------------- 서비스 ----------------
-class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, RunMixin):
+class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, RunMixin, CooktopMixin, GroupMixin, KitchenMixin):
     def __init__(self, storage: Path | None = None, catalog: Catalog | None = None, fit_cfg: FitConfig | None = None,
                  stylist=None, product_reader=None):
         self.root = Path(storage or config.storage_dir())
@@ -419,6 +422,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         rt = (p.get("scene_state") or {}).get("router")
         if rt and p.get("scan"):  # 책상을 치우거나 옮기면 그 위 공유기도 같이 내려온다
             rt["height_m"] = self._surface_top(p, tuple(rt["center_xz"]))
+        self._tidy_groups(p)  # 지운 가구는 그룹에서도 뺀다
         p["version"] = int(p.get("version", 0)) + 1
         p["updated_at"] = now()
         self.db.put("project", p["project_id"], p)
@@ -1254,82 +1258,6 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         self._sync_hoods(room, p)
         self._cabinets_sync(p, room)  # 장 판정은 옆 장까지 다 놓인 뒤에
 
-    # ---- 인덕션 위 후드 (docs/specs/fit-rules.md '인덕션 위 후드') ----
-    HOOD_WALL_REACH_M = 0.35          # 인덕션 가운데가 벽 후드 가운데에서 이 안이면 벽에 건다. 멀면 천장에서 내린다
-    HOOD_WIDE_OVER_M = 0.62           # 인덕션이 이보다 넓으면 90 cm 후드
-    HOOD_H_M = (0.62, 0.995)          # 벽 후드 높이 범위 (IKEA RYTMISK 60의 덕트 덮개를 가장 짧게·길게 뺐을 때)
-
-    def _is_cooktop(self, x: dict) -> bool:
-        return bool(x.get("size_m")) and x.get("on") and self._inset(x.get("sku")) and not self._undersink(x.get("sku"))
-
-    def _hood_spec(self, room: Room, p: dict, x: dict, old: dict | None) -> dict:
-        """이 인덕션 위에 달 후드의 종류·자리·크기. 뒤에 벽이 있으면 벽 후드, 없으면 천장에서 내려오는 아일랜드 후드."""
-        from recommender.pose import _nearest_wall, _wall_height
-        c, yaw = tuple(x["center_xz"]), x["yaw_rad"]
-        ceiling = _wall_height(_nearest_wall(room, c)[0]) if room.walls else 2.4
-        base = round(float(x.get("base_m") or 0) + x["size_m"][1] + HOOD_GAP_M, 3)
-        wide = 0.9 if x["size_m"][0] > self.HOOD_WIDE_OVER_M else 0.6
-        gone = set(p["scene_state"].get("hidden_walls") or [])
-        back = None  # 인덕션 등 뒤의 벽 가운데 가장 가까운 것
-        for a, b, t, wid in self._wall_faces(room, p, gone):
-            L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 or 1e-9
-            k = min(max(((c[0] - a[0]) * (b[0] - a[0]) + (c[1] - a[1]) * (b[1] - a[1])) / L2, 0.0), 1.0)
-            q = (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
-            dist = math.dist(c, q)
-            if dist < 1e-6 or ((c[0] - q[0]) * math.cos(yaw) + (c[1] - q[1]) * math.sin(yaw)) / dist < 0.7:
-                continue
-            if back is None or dist < back[0]:
-                back = (dist, (a, b, t, wid))
-        w_m, _, d_m = (old["size_m"] if old and old["sku"] == "decor:hood" else (wide, 0, 0.471))
-        w_m = max(w_m, wide) if not old else w_m
-        at = hang([back[1]], Pose(c, yaw), w_m, d_m) if back else None
-        if at and math.dist(at.center_xz, c) <= self.HOOD_WALL_REACH_M:
-            lo, hi = self.HOOD_H_M
-            base = min(base, ceiling - lo)
-            return {"sku": "decor:hood", "center_xz": list(at.center_xz), "yaw_rad": at.yaw_rad, "wall_id": at.wall_id,
-                    "size_m": [w_m, round(min(max(ceiling - base, lo), hi), 3), d_m], "base_m": base, "hung": True}
-        w_m, _, d_m = (old["size_m"] if old and old["sku"] == "decor:islandhood" else (0.9, 0, 0.6))
-        base = min(base, ceiling - 0.4)
-        return {"sku": "decor:islandhood", "center_xz": list(c), "yaw_rad": yaw, "wall_id": None,
-                "size_m": [w_m, round(ceiling - base, 3), d_m], "base_m": base, "float": True}
-
-    def _sync_hoods(self, room: Room, p: dict) -> None:
-        """인덕션마다 그 위 후드를 맞춘다: 없으면 달고, 인덕션이 움직였으면 따라가고, 인덕션이 빠졌으면 같이 뺀다.
-        손으로 뗀 후드(no_hood)는 다시 달지 않는다. 이미 위에 다른 후드가 있으면 그대로 둔다."""
-        from recommender.pose import overlaps, rect
-        pls = p["scene_state"]["placements"]
-        cooks = {x["placement_id"]: x for x in pls if self._is_cooktop(x)}
-        pls[:] = [y for y in pls if not y.get("over") or (y["over"] in cooks and not cooks[y["over"]].get("no_hood"))]
-        for cid, x in cooks.items():
-            if x.get("no_hood"):
-                continue
-            old = next((y for y in pls if y.get("over") == cid), None)
-            mine = rect(tuple(x["center_xz"]), x["yaw_rad"] - math.pi / 2, x["size_m"][0], x["size_m"][2])
-            if old is None and any(y["sku"] in ("decor:hood", "decor:islandhood") and y.get("size_m") and overlaps(
-                    mine, rect(tuple(y["center_xz"]), y["yaw_rad"] - math.pi / 2, y["size_m"][0], y["size_m"][2])) for y in pls):
-                continue
-            spec = self._hood_spec(room, p, x, old)
-            hood = old or {"placement_id": self.db.next_id("pl"), "zone_id": None, "color": None, "hex": None, "kind": "decor",
-                           "over": cid, "tabletop": False, "on": None}
-            if old and old["sku"] != spec["sku"]:  # 벽 후드 ↔ 아일랜드 후드로 바뀌면 걸린 방식도 바뀐다
-                old.pop("hung", None), old.pop("float", None)
-            hood.update(spec)
-            if x.get("combo"):
-                hood["combo"] = x["combo"]
-            r = self._judge(room, p, decor_product(hood["sku"], hood["size_m"]),
-                            Pose(tuple(hood["center_xz"]), hood["yaw_rad"], hood["wall_id"]), hood["placement_id"], base_m=hood["base_m"])
-            hood["verdict"], hood["reasons"] = r.verdict.value, r.reasons
-            if old is None:
-                if r.verdict.value == "no_fit":
-                    continue  # 달 자리가 안 나오면 (키 큰 가구 아래 등) 억지로 달지 않는다
-                pls.append(hood)
-
-    def _hoodless(self, p: dict) -> dict | None:
-        """후드가 안 달린 인덕션 (손으로 뗀 것 포함)."""
-        pls = p["scene_state"]["placements"]
-        have = {y.get("over") for y in pls}
-        return next((x for x in pls if self._is_cooktop(x) and x["placement_id"] not in have), None)
-
     def pose_check(self, pid: str, sku: str, center_xz, yaw_rad: float = 0.0, snap: bool = True,
                    placement_id: str | None = None, size_m=None, base_m: float | None = None, slot: bool = True) -> dict:
         """저장하지 않고 판정만 (끌어서 옮기는 중 미리 보기)."""
@@ -1443,18 +1371,10 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
     def auto_place(self, pid: str, sku: str, color: str | None = None, size_m=None) -> dict:
         """벽을 따라 가장 잘 들어가는 자리를 찾아 놓는다 (러그는 방 가운데). 어디에도 안 들어가면 Invalid."""
         prod, room, p = self._item(sku, size_m), self.get_room(pid), self.get_project(pid)
-        if is_hood(prod):  # 후드: 후드 없는 인덕션이 있으면 그 위에 단다
+        if is_hood(prod):  # 후드: 후드 없는 인덕션이 있으면 그 후보 자리에 단다 (목록에서 고른 것이 곧 확정)
             cook = self._hoodless(p)
             if cook is not None:
-                cook.pop("no_hood", None)
-                self._rejudge_all(room, p)
-                hood = next((y for y in p["scene_state"]["placements"] if y.get("over") == cook["placement_id"]), None)
-                if hood is None:
-                    raise Invalid("인덕션 위에 후드를 달 자리가 없어요")
-                self._save_project(p)
-                out = self._rebuild(pid)
-                out["placement"] = next(y for y in out["scene_state"]["placements"] if y["placement_id"] == hood["placement_id"])
-                return out
+                return self.hood_add(pid, cook["placement_id"])
         r = self._auto_spot(room, p, prod)
         if r is None:
             raise Invalid("이 집에서 들어가는 자리를 못 찾았어요. 가구를 치우거나 다른 크기를 골라 보세요")
@@ -1637,11 +1557,13 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
     def move_placement(self, pid: str, placement_id: str, center_xz=None, yaw_rad: float | None = None,
                        snap: bool = True, color: str | None = None, sku: str | None = None, size_m=None,
                        hex: str | None = None, base_m: float | None = None, slot: bool = True, top_hex: str | None = None,
-                       part: str | None = None) -> dict:
-        """part: 색을 바꿀 부위(상판·다리·쿠션 등). 없으면 가구의 대표 색(hex)."""
+                       part: str | None = None, check: bool | str = True) -> dict:
+        """part: 색을 바꿀 부위(상판·다리·쿠션 등). 없으면 가구의 대표 색(hex).
+        check: 옮기는 길에 다른 가구·벽이 있으면 처음 닿는 자리에서 멈춘다 (service_groups).
+               "end" = 화면이 같은 계산으로 길을 검사해 온 자리라 도착 자리만 본다. False = 안 본다 (그룹 이동·되돌리기)."""
         room, p = self.get_room(pid), self.get_project(pid)
         x = self._find_placement(p, placement_id)
-        changes = None
+        changes, blocked = None, None
         if center_xz is not None and x.get("in_cab"):
             x.pop("in_cab")  # 장에 넣은 가전을 따로 끌어 옮기면 장에서 빼낸다
         if center_xz is not None and (x.get("cab") or {}).get("run"):
@@ -1656,7 +1578,6 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
                 x["base_m"], x["hung"] = float(base_m), True
                 if x.get("cab"):
                     x["cab"]["base_mm"] = round(float(base_m) * 1000)
-                self._unlink_hood(p, x)
         if hex is not None:
             # 색을 마음대로 고르는 건 꾸미기 가구만 (LG 제품 색은 카탈로그에 있는 색만)
             if not is_decor(x["sku"]):
@@ -1695,7 +1616,10 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             pose = self._pose(room, prod, center_xz if center_xz is not None else x["center_xz"],
                               yaw_rad if yaw_rad is not None else x["yaw_rad"], snap, p)
             pose = self._settle(room, p, prod, pose, placement_id)
-            self._unlink_hood(p, x)
+            if check and center_xz is not None and not can_sit(prod) and x.get("size_m"):
+                at, blocked = self._sweep_move(room, p, x, pose.center_xz, pose.yaw_rad, end_only=check == "end")
+                if blocked:
+                    pose = Pose(at, pose.yaw_rad, None)
             turned_only = center_xz is None or math.dist(pose.center_xz, x["center_xz"]) < 1e-3
             bay = self._slot(room, p, prod, pose, placement_id) if slot and not turned_only else None
             if bay:  # 빌트인을 장 줄로 옮겼으면 끼우고, 겹친 장은 칸을 내준다
@@ -1718,6 +1642,8 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         out["scene_state"] = out_p["scene_state"]
         if changes and any(changes.values()):
             out["slot_changes"] = changes
+        if blocked:
+            out["blocked"] = blocked
         return out
 
     @staticmethod
@@ -1733,17 +1659,9 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             y["yaw_rad"] = y["yaw_rad"] + turn
             y["wall_id"] = None
 
-    @staticmethod
-    def _unlink_hood(p: dict, hood: dict) -> None:
-        """후드를 손으로 옮기거나 떼면 그때부터 인덕션을 따라가지 않는다 (인덕션에 다시 달리지도 않는다)."""
-        cid = hood.pop("over", None)
-        for y in p["scene_state"]["placements"]:
-            if cid and y.get("placement_id") == cid:
-                y["no_hood"] = True
-
     def delete_placement(self, pid: str, placement_id: str) -> dict:
         room, p = self.get_room(pid), self.get_project(pid)
-        self._unlink_hood(p, self._find_placement(p, placement_id))
+        self._find_placement(p, placement_id)
         # 빌트인 정수기와 같이 놓은 하부장, 맞춤장과 같이 만든 가전도 같이 뺀다. 원래 놓여 있던 가전을 장에 연결만 했으면 남긴다
         for y in p["scene_state"]["placements"]:
             if y.get("in_cab") == placement_id and not y.get("cab_made", True):

@@ -232,3 +232,20 @@ def test_dishwasher_front_alignment_to_neighbour_door_line(cat):
     assert g["front_off_mm"] == 0            # 옆 하부장 문 앞면 줄(상판 끝에서 20 mm 안)에 맞춘다
     g2 = bay.geometry(DW, dw_cab(inner=(603, 818, 560)))
     assert g2["front_off_mm"] == 567 - (560 - 20)
+
+
+def test_moving_only_the_fridge_inside_its_cabinet_changes_side_gaps_not_the_cabinet(cat):
+    """냉장고장 안에서 냉장고만 옆으로 옮기면 장 치수는 그대로, 좌우 여유와 문 결과만 바뀐다."""
+    prod = cat.get("G646GBB341")
+    cfg = fridge_cab()
+    g0 = bay.geometry(FR, cfg)
+    g1 = bay.geometry(FR, cfg, offset_mm=3)
+    assert g1["inner_mm"] == g0["inner_mm"] and g1["outer_mm"] == g0["outer_mm"]
+    assert g1["x_mm"] == g0["x_mm"] + 3
+    assert (g1["gap_mm"]["l"], g1["gap_mm"]["r"]) == (g0["gap_mm"]["l"] + 3, g0["gap_mm"]["r"] - 3)
+    rep = bay.review(FR, prod, cfg, {"offset_mm": 6})
+    side = item(rep, "gap_r")
+    assert side["verdict"] == "no_fit" and side["have_mm"] == -2   # 문 옆 4 mm 중 6 mm를 옮겨 측판을 넘음
+    assert rep["verdict"] == "no_fit"
+    centred = bay.review(FR, prod, cfg, {"offset_mm": 0})
+    assert not any(i["code"] == "gap_r" for g in centred["groups"] for i in g["items"])  # 가운데면 따로 적지 않는다

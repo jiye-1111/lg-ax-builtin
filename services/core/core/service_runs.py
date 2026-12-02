@@ -11,10 +11,11 @@ from __future__ import annotations
 import copy
 import math
 
-from recommender import bay
+from recommender import bay, kitchen_req, niche
 from recommender.cabinet import KINDS, normalize, suggest
 from recommender.pose import _thick, room_center
-from recommender.runs import TIERS, align_counter, band, layout, preset_cfg, presets
+from recommender.runs import (TIERS, WALL_GAP_MM, align_counter, band, first_fit, frame, from_s, layout, preset_cfg, presets,
+                              to_s)
 
 from .decor import PREFIX
 
@@ -32,6 +33,9 @@ UTILITY_NOTES = {
 CORNER_M = 0.35  # 벽 끝점이 이만큼 안이면 이어진 벽으로 본다
 CORNER_GAP_M = 0.02  # 옆 벽 면과 띄우는 여유 (스캔 벽이 조금 기울어도 안 닿게)
 HEAT_CODES = ("rear", "heat", "vent", "side_gap", "top_gap")
+FRIDGE_CATS = ("refrigerator", "kimchi_refrigerator", "freezer")
+NEAR_WALL_MM = 300    # 등이 벽 면에서 이만큼 안이면 그 벽에 놓인 가전으로 본다
+APP_OFF_MAX_MM = 300  # 장 안 가전을 옆으로 옮길 수 있는 끝 (판정이 측판과 겹침을 알린다)
 
 
 class RunMixin:
@@ -44,7 +48,30 @@ class RunMixin:
     def _runs(p: dict) -> list[dict]:
         return p["scene_state"].setdefault("cab_runs", [])
 
-    def _wall_info(self, room, wall_id: str) -> dict:
+    def _ceiling(self, room, p: dict, wall_id: str) -> dict:
+        """천장 높이: 확인한 값(입력) → 그 벽 실측 높이 → 스캔 높이(확인 전, ok=False). 확인 전에는 천장 마감판을 그리지 않는다."""
+        w = room.wall(wall_id)
+        scan = round(w.scanned.height_m * 1000) if w.scanned and w.scanned.height_m else None
+        meas = round(w.measured.height_m * 1000) if w.measured and w.measured.height_m else None
+        kk = p["scene_state"].get("kitchen") or {}
+        if kk.get("ceiling_mm"):
+            return {"mm": kk["ceiling_mm"], "ok": True, "src": "입력", "suggest_mm": meas or scan}
+        if meas:
+            return {"mm": meas, "ok": True, "src": "실측", "suggest_mm": meas}
+        return {"mm": scan, "ok": False, "src": "스캔" if scan else None, "suggest_mm": scan}
+
+    @staticmethod
+    def _kitchen_apply(p: dict, k: dict | None) -> None:
+        if not k:
+            return
+        kk = p["scene_state"].setdefault("kitchen", {})
+        for key in ("scope", "keep_sink"):
+            if k.get(key) is not None:
+                kk[key] = k[key]
+        if k.get("ceiling_mm"):
+            kk["ceiling_mm"] = round(k["ceiling_mm"])
+
+    def _wall_info(self, room, wall_id: str, p: dict | None = None) -> dict:
         try:
             w = room.wall(wall_id)
         except KeyError:
@@ -67,7 +94,8 @@ class RunMixin:
         return {"wall_id": w.wall_id, "start": tuple(w.start), "end": tuple(w.end), "thickness_m": _thick(w),
                 "inset_start_m": inset(tuple(w.start), 1), "inset_end_m": inset(tuple(w.end), -1),
                 "inward_hint": room_center(room), "openings": [o.model_dump() for o in room.openings],
-                "source": WALL_SOURCE_KO.get(w.measured.by if w.measured and w.measured.length_m else None, "스캔")}
+                "source": WALL_SOURCE_KO.get(w.measured.by if w.measured and w.measured.length_m else None, "스캔"),
+                **({"ceiling": self._ceiling(room, p, wall_id)} if p is not None else {})}
 
     # ---- 모듈 설정 ----
     def _run_cfg(self, spec: dict, old: dict | None, app_sku: str | None = None) -> dict:
@@ -117,11 +145,20 @@ class RunMixin:
         runs = self._runs(p)
         rid = spec.get("run_id")
         old_run = next((r for r in runs if r["run_id"] == rid), None) if rid else None
+        absolute = bool(spec.get("absolute"))
+        if rid and old_run is None and absolute:
+            rid = None  # 장을 모두 지운 세트는 저장할 때 없어진다. 직접 조립하는 편집기는 새 세트로 이어 간다
         if rid and old_run is None:
             raise self._invalid(f"없는 세트: {rid}")
+        if not rid and absolute and any(r["wall_id"] == spec["wall_id"] for r in runs):
+            raise self._invalid("이 벽에는 이미 맞춤가구가 있어요. 그 벽을 다시 눌러 불러온 뒤 고쳐 주세요")
         if not rid:
             rid = self.db.next_id("run") if commit else "run_new"
-        wall = self._wall_info(room, spec["wall_id"])
+        self._kitchen_apply(p, spec.get("kitchen"))
+        wall = self._wall_info(room, spec["wall_id"], p)
+        fr = frame(wall)
+        for mv in spec.get("moves") or []:  # 냉장고만 옮긴다. 장·위 수납장은 따라가지 않는다
+            self._move_app(p, fr, wall, mv)
         pls = p["scene_state"]["placements"]
         mine = {x["placement_id"]: x for x in pls if (x.get("cab") or {}).get("run", {}).get("id") == rid}
         cfgs, rows, apps, n = {}, {t: [] for t in TIERS}, {}, 0
@@ -136,10 +173,27 @@ class RunMixin:
                 else:
                     n += 1
                     mid = self.db.next_id("pl") if commit else f"new{n}"
+                row = {"id": mid, "gap_mm": max(0, round(float(m.get("gap_mm", 0) or 0)))}
+                if absolute:
+                    row["s_mm"] = None if m.get("s_mm") is None else round(float(m["s_mm"]), 1)
+                    row["fill"] = True if m.get("fill") is None else bool(m["fill"])
+                if m.get("over"):
+                    cfg, s_over = self._over_cfg(p, fr, wall, cfg, m)
+                    if row.get("s_mm") is None:
+                        row["s_mm"] = s_over
                 cfgs[mid] = cfg
-                rows[tier].append({"id": mid, "gap_mm": max(0, round(float(m.get("gap_mm", 0) or 0)))})
+                rows[tier].append(row)
                 if "app" in m:
                     apps[mid] = m["app"]
+        if absolute:
+            for t in TIERS:  # 이미 놓은 가전을 감싸는 장: 장 안 가전 자리가 그 가전 가운데에 오게 (가전은 옮기지 않는다)
+                for r in rows[t]:
+                    y = by_id.get((apps.get(r["id"]) or {}).get("id") or "")
+                    if r.get("s_mm") is None and y is not None and not y.get("cab"):
+                        rule = self._bay_rule({"cab": cfgs[r["id"]]}, y["sku"])
+                        x_off = bay.geometry(rule, cfgs[r["id"]])["x_mm"] if rule else 0
+                        r["s_mm"] = round(to_s(fr, y["center_xz"])[0] - x_off - cfgs[r["id"]]["outer_mm"]["w"] / 2, 1)
+            self._auto_spots(p, fr, wall, rows, cfgs)
         notes = []
         if spec.get("align"):
             ids = [r["id"] for r in rows["base"]]
@@ -168,6 +222,150 @@ class RunMixin:
         self._rejudge_all(room, p)
         notes += self._run_moved(p, apps, before)
         return self._run_report(room, p, run, wall, notes)
+
+    # ---- 직접 조립: 빈 자리 제안 · 냉장고 위 수납장 · 냉장고만 옮기기 ----
+    def _cat(self, sku: str) -> str | None:
+        try:
+            return self.catalog.get(sku).category
+        except Exception:
+            return None
+
+    def _fridge_on(self, fr: dict, y: dict) -> dict:
+        """놓인 냉장고 → 정면도 자리 {s0, s1, w, h, front_mm, back_mm} (mm)."""
+        w, h, d = (v * 1000 for v in y["size_m"])
+        sc, off = to_s(fr, y["center_xz"])
+        return {"s0": round(sc - w / 2, 1), "s1": round(sc + w / 2, 1), "w": w, "h": h, "front_mm": round(off + d / 2, 1),
+                "back_mm": round(off - d / 2, 1), "base_mm": round((y.get("base_m") or 0) * 1000)}
+
+    def _move_app(self, p: dict, fr: dict, wall: dict, mv: dict) -> None:
+        """냉장고만 옮긴다. 맞춤장 안이면 장은 그대로 두고 장 안에서 옆으로(cab_off_mm), 아니면 이 벽 앞 그 자리로 (등은 벽에서 5 mm)."""
+        pls = p["scene_state"]["placements"]
+        y = next((q for q in pls if q["placement_id"] == mv["id"]), None)
+        if y is None or y.get("cab") or str(y.get("sku", "")).startswith(PREFIX) or self._cat(y["sku"]) not in FRIDGE_CATS:
+            raise self._invalid("옮길 냉장고가 없어요")
+        w, _h, d = (v * 1000 for v in y["size_m"])
+        if y.get("in_cab"):
+            cab = next(q for q in pls if q["placement_id"] == y["in_cab"])
+            mid, _ = self._cab_slot(cab, y["size_m"], y["sku"], 0)
+            off = (mv["s_mm"] + w / 2) - to_s(fr, mid)[0]
+            off = max(-APP_OFF_MAX_MM, min(APP_OFF_MAX_MM, round(off, 1)))
+            if abs(off) < 0.5:
+                y.pop("cab_off_mm", None)
+            else:
+                y["cab_off_mm"] = off
+            return
+        y["center_xz"] = from_s(fr, mv["s_mm"] + w / 2, WALL_GAP_MM + d / 2)
+        y["yaw_rad"], y["wall_id"] = fr["yaw"], wall["wall_id"]
+        y.pop("slot", None)
+
+    def _over_cfg(self, p: dict, fr: dict, wall: dict, cfg: dict, m: dict) -> tuple[dict, float]:
+        """'냉장고 위 수납장 추가': 그 냉장고 위, 공식 상부 여유만큼 띄운 자리와 크기. 공간이 모자라면 놓지 않는다."""
+        y = next((q for q in p["scene_state"]["placements"] if q["placement_id"] == m["over"]), None)
+        if y is None or self._cat(y.get("sku", "")) not in FRIDGE_CATS:
+            raise self._invalid("위에 수납장을 둘 냉장고가 없어요")
+        f = self._fridge_on(fr, y)
+        ceil = wall.get("ceiling") or {}
+        slot = niche.over_slot(self.cab_rules.get(y["sku"]), f, ceil.get("mm") if ceil.get("ok") else None)
+        if not slot["ok"]:
+            raise self._invalid(slot["reason"])
+        if not m.get("dims_by"):
+            cur = {**cfg, "outer_mm": {"w": slot["w_mm"], "h": slot["h_mm"], "d": slot["d_mm"]}, "base_mm": slot["base_mm"]}
+            pre = cfg.get("preset")
+            cfg = self._cab_cfg(cur)
+            if pre:
+                cfg["preset"] = pre
+        cfg["over"] = m["over"]
+        return cfg, slot["s_mm"]
+
+    def _wall_things(self, p: dict, fr: dict, lay: dict, skip: set) -> list[dict]:
+        """이 벽 앞에 놓인 것(세트 밖): 냉장고·다른 장·가구. 정면도에 그대로 보여 주고 빈 자리에서 뺀다."""
+        out = []
+        for y in p["scene_state"]["placements"]:
+            if y["placement_id"] in skip or not y.get("size_m") or y.get("sku") in ("decor:window", "decor:door", "decor:rug"):
+                continue
+            sc, off = to_s(fr, y["center_xz"])
+            turn = abs(((y["yaw_rad"] - fr["yaw"] + math.pi) % (2 * math.pi)) - math.pi)
+            w, h, d = (v * 1000 for v in y["size_m"])
+            if turn > math.pi / 4 and turn < 3 * math.pi / 4:
+                w, d = d, w
+            if off - d / 2 > NEAR_WALL_MM or off < 0 or sc + w / 2 < 0 or sc - w / 2 > lay["length_mm"]:
+                continue
+            cat = None if str(y["sku"]).startswith(PREFIX) else self._cat(y["sku"])
+            y0 = round((y.get("base_m") or 0) * 1000)
+            out.append({"id": y["placement_id"], "sku": y["sku"], "label": self._thing_label(y), "s0": round(sc - w / 2, 1), "s1": round(sc + w / 2, 1),
+                        "y0": y0, "y1": round(y0 + h), "front_mm": round(off + d / 2, 1),
+                        "kind": "fridge" if cat in FRIDGE_CATS else "cab" if y.get("cab") else "app" if cat else "thing",
+                        "in_cab": y.get("in_cab")})
+        return out
+
+    def _auto_spots(self, p: dict, fr: dict, wall: dict, rows: dict, cfgs: dict) -> None:
+        """자리를 안 정한 새 모듈(+ 가구 추가): 그 높이 구간의 빈 자리 중 가장 왼쪽을 제안한다. 다른 장은 옮기지 않는다."""
+        todo = [(t, r) for t in TIERS for r in rows[t] if r.get("s_mm") is None]
+        if not todo:
+            return
+        mine = set(cfgs)
+        for t, r in todo:
+            placed = {tt: [x for x in rows[tt] if x.get("s_mm") is not None] for tt in TIERS}
+            lay = layout(wall, {"start_mm": {"base": 0, "wall": 0}, "rows": placed}, cfgs)
+            things = [x for x in self._wall_things(p, fr, lay, mine) if x["y0"] < 2000]
+            c = cfgs[r["id"]]
+            for x in things:  # 세트 밖 물건(냉장고 등)도 자리를 차지한다
+                for tt in ("base", "wall") if x["y1"] > 1400 else ("base",):
+                    lay["usage"][tt]["free"] = [seg for a, b in lay["usage"][tt]["free"] for seg in _cut((a, b), (x["s0"], x["s1"]))]
+            spot = first_fit(lay, "wall" if t == "wall" else band(c), c["outer_mm"]["w"])
+            if spot is None:
+                raise self._invalid(f"이 벽에 {self._cab_label(c)}을 놓을 빈 자리가 없어요. 다른 장을 옮기거나 줄여 주세요")
+            r["s_mm"] = spot
+
+    def _fridge_checks(self, p: dict, fr: dict, wall: dict, lay: dict, cfgs: dict, things: list[dict]) -> list[dict]:
+        """이 벽의 냉장고마다: 장 안이면 그 장 판정, 벽에 그냥 둔 것이면 옆 장·위 수납장·벽과의 공식 여유 (niche.check)."""
+        pls = {x["placement_id"]: x for x in p["scene_state"]["placements"]}
+        blocks = [{"id": m["id"], "label": self._cab_label(cfgs[m["id"]]), "s0": m["s0"], "s1": m["s1"], "y0": m["y0"],
+                   "y1": m["y0"] + cfgs[m["id"]]["outer_mm"]["h"], "front_mm": WALL_GAP_MM + cfgs[m["id"]]["outer_mm"]["d"]} for m in lay["modules"]]
+        blocks += [x for x in things if x["kind"] in ("cab", "thing", "app")]
+        out = []
+        for t in things:
+            if t["kind"] != "fridge":
+                continue
+            y = pls[t["id"]]
+            f = self._fridge_on(fr, y)
+            if y.get("in_cab"):
+                chk = (pls.get(y["in_cab"]) or {}).get("cab_check") or {}
+                rv = chk.get("review") or {}
+                items = [{k: i.get(k) for k in ("code", "label", "verdict", "verdict_ko", "need_mm", "have_mm", "note", "action")}
+                         for g in rv.get("groups", []) for i in g["items"] if g["key"] in ("size", "door")]
+                check = {"verdict": chk.get("verdict", "unknown"), "verdict_ko": chk.get("verdict_ko", "판정 불가"),
+                         "summary": chk.get("summary", "넣을 가전의 공식 기준을 확인하지 못했어요"), "items": items, "rule_id": chk.get("rule_id")}
+            else:
+                low = [b for b in blocks if b["y0"] < f["h"] - 1 and b["y1"] > 1]
+                lefts = [b for b in low if b["s1"] <= f["s0"] + 50 and b["s0"] < f["s0"]]
+                rights = [b for b in low if b["s0"] >= f["s1"] - 50 and b["s1"] > f["s1"]]
+                L = lay["length_mm"]
+
+                def side(bs, gap_of, s_wall, edge):
+                    if bs:
+                        b = max(bs, key=lambda b: -gap_of(b))
+                        return {"gap_mm": round(gap_of(b), 1), "kind": "cab", "label": b["label"], "front_diff": round(b["front_mm"] - f["front_mm"], 1)}
+                    if edge > 0:  # 이어진 옆 벽
+                        return {"gap_mm": round(s_wall, 1), "kind": "wall", "label": "옆 벽", "front_diff": None}
+                    return None
+                left = side(lefts, lambda b: f["s0"] - b["s1"], f["s0"], fr["left"])
+                right = side(rights, lambda b: b["s0"] - f["s1"], L - f["s1"], fr["right"])
+                ups = [b for b in blocks if b["y0"] >= f["h"] - 50 and min(b["s1"], f["s1"]) - max(b["s0"], f["s0"]) > 100]
+                up = min(ups, key=lambda b: b["y0"]) if ups else None
+                above = {"gap_mm": round(up["y0"] - f["h"] - f["base_mm"], 1), "label": up["label"]} if up else None
+                check = niche.check(self.cab_rules.get(y["sku"]), f, left, right, above)
+            out.append({"id": t["id"], "sku": y["sku"], "label": t["label"], "in_cab": y.get("in_cab"), "off_mm": y.get("cab_off_mm") or 0,
+                        **{k: f[k] for k in ("s0", "s1", "h", "front_mm")}, "check": check})
+        return out
+
+    def _required(self, p: dict) -> dict:
+        pls = p["scene_state"]["placements"]
+        cabs = [{"kind": x["cab"]["kind"], "preset": x["cab"].get("preset"), "verdict": (x.get("cab_check") or {}).get("verdict")}
+                for x in pls if x.get("cab")]
+        cats = [c for c in (self._cat(y["sku"]) for y in pls if not str(y.get("sku", "")).startswith(PREFIX)) if c]
+        kk = p["scene_state"].get("kitchen") or {}
+        return kitchen_req.status(kk.get("scope", "full"), bool(kk.get("keep_sink")), cabs, cats)
 
     # ---- 가전 기준 맞춤장 (docs/specs/appliance-bay.md) ----
     def _run_anchor(self, room, run: dict, cfgs: dict, wall: dict, apps: dict, app: dict | None) -> list[str]:
@@ -257,7 +455,7 @@ class RunMixin:
 
     def _run_place(self, room, p: dict, run: dict, cfgs: dict, wall: dict | None = None) -> dict:
         """세트 순서대로 장 자리를 다시 잡는다 (없는 장은 만든다)."""
-        wall = wall or self._wall_info(room, run["wall_id"])
+        wall = wall or self._wall_info(room, run["wall_id"], p)
         lay = layout(wall, run, cfgs)
         pls = p["scene_state"]["placements"]
         by = {x["placement_id"]: x for x in pls}
@@ -274,6 +472,9 @@ class RunMixin:
             x["sku"] = f"{PREFIX}cab_{kind}"
             x["center_xz"], x["yaw_rad"], x["wall_id"] = m["center_xz"], m["yaw_rad"], run["wall_id"]
             x["size_m"] = [cfg["outer_mm"][a] / 1000 for a in "whd"]
+            cfg.pop("top_fill_mm", None)
+            if m.get("top_fill_mm"):  # 천장 마감판: 몸체(size_m)와 따로 그린다
+                cfg["top_fill_mm"] = m["top_fill_mm"]
             x["cab"] = cfg
             if KINDS[kind].get("hang") or m["tier"] == "wall":
                 x["base_m"], x["hung"] = m["y0"] / 1000, True
@@ -403,9 +604,24 @@ class RunMixin:
                     issues.append({"code": r["code"], "level": "no" if mm["verdict"] == "no_fit" else "check", "id": mm["id"],
                                    "tier": mm["tier"], "s_mm": round(mm["s0"]), "label": f"{mm['label']}: {r['label']}"})
         sim = all(m["dims_src"] == "프리셋" for m in mods) and wall["source"] == "스캔"
+        fr = frame(wall)
+        things = self._wall_things(p, fr, lay, set(cfgs))
+        fridges = self._fridge_checks(p, fr, wall, lay, cfgs, things)
+        for f in fridges:
+            if f["in_cab"] or f["check"]["verdict"] == "fit":
+                continue
+            bad = [i for i in f["check"]["items"] if i["verdict"] == f["check"]["verdict"]]
+            issues.append({"code": "fridge_" + f["check"]["verdict"], "level": "no" if f["check"]["verdict"] == "no_fit" else "check",
+                           "id": f["id"], "tier": None, "s_mm": round(f["s0"]),
+                           "label": f"{f['label']}: {bad[0]['note'] if bad else f['check']['summary']}"})
+        kk = p["scene_state"].get("kitchen") or {}
+        scope = kk.get("scope", "full")
+        kitchen = {"scope": scope, "scope_ko": kitchen_req.SCOPE_KO.get(scope, ""), "keep_sink": bool(kk.get("keep_sink")),
+                   "ceiling": wall.get("ceiling") or self._ceiling(room, p, wall["wall_id"])}
         return {"run": run, "wall": {"wall_id": wall["wall_id"], "length_mm": lay["length_mm"], "source": wall["source"]},
                 "modules": mods, "usage": lay["usage"], "issues": issues, "openings": lay["openings"], "fit": fit,
-                "utilities": util, "notes": notes, "simulation": sim}
+                "utilities": util, "notes": notes, "simulation": sim, "kitchen": kitchen, "required": self._required(p),
+                "fridges": fridges, "others": [x for x in things if not x.get("in_cab")]}
 
     def preview_run(self, pid: str, spec: dict) -> dict:
         """저장하지 않고 세트를 놓아 본다. 사본 장면(scene_state)도 같이 돌려줘 화면이 그대로 그린다."""
@@ -439,4 +655,15 @@ class RunMixin:
         run = next((r for r in self._runs(p) if r["run_id"] == run_id), None)
         if run is None:
             raise self._invalid(f"없는 세트: {run_id}")
-        return self._run_report(room, p, run, self._wall_info(room, run["wall_id"]), [])
+        return self._run_report(room, p, run, self._wall_info(room, run["wall_id"], p), [])
+
+
+def _cut(seg: tuple, hole: tuple) -> list[list[float]]:
+    """빈 구간에서 물건 자리를 뺀다."""
+    a, b = seg
+    out = []
+    if hole[0] > a:
+        out.append([a, min(b, hole[0])])
+    if hole[1] < b:
+        out.append([max(a, hole[1]), b])
+    return [x for x in out if x[1] - x[0] > 0.5]
