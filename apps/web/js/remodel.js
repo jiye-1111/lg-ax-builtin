@@ -5,6 +5,7 @@ import { $app, cleanup, LABEL, shownVerdict, PURPOSE, CATEGORY, CATEGORY_GROUP, 
 import { makeViewer, setProductSurfaces } from "./viewer.js";
 import { setCabinetKinds } from "./cabinet3d.js";
 import { CAB_PREFIX, cabKindOf, cabPanelHtml, doorReport, islandPassage, kitchenLibHtml, wireCabPanel } from "./kitchen.js";
+import { mountHomeCombos } from "./homecombos.js";
 import { nearWalls, openRunEditor } from "./wallrun.js";
 import { gapNotes } from "./gapnote.js";
 import { energyBadge } from "./energy.js";
@@ -999,7 +1000,17 @@ export async function customer(pid) {
       box.insertAdjacentHTML("afterbegin", `<button class="run-cta" data-run-new><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 20V11h7v9M13 20V4h7v16M4 15h7M16 9v2M7 13v1"/></svg><span><b>벽면 맞춤가구 만들기</b><small>벽을 고르고 주방장·TV장·수납장을 늘어놓아요</small></span></button>`);
       box.querySelector("[data-run-new]").onclick = () => { openLib(false); openRun(); };
     }
+    if (libTab === "kitchen" && cabPresets) mountHomeCombos(box, homeCtx, homeSt); // 우리 집 추천 조합 (맨 위)
   }
+  // 우리 집 추천 조합 (homecombos.js): 미리보기는 화면에만, '이 조합 적용'해야 저장. 조합은 주방 탭을 처음 열 때 한 번 만든다
+  let homeReal = null;
+  const homeSt = { auto: true };
+  const homeCtx = {
+    api, pid, toast, nameOf: (sku) => nameOf(sku), priceOf: (sku) => prodOf(sku)?.price_krw ?? null,
+    preview: (ss) => { if (!homeReal) homeReal = project.scene_state; selPl = null; selObj = null; multi = new Set(); project.scene_state = ss; draw(); renderInspector(); },
+    restore: () => { if (homeReal) project.scene_state = homeReal; homeReal = null; draw(); },
+    applied: async () => { homeReal = null; await refresh(true); },
+  };
   const setLibTab = (t) => {
     libTab = t;
     libAside.dataset.tab = t;

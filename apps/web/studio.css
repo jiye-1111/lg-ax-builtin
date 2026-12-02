@@ -1468,6 +1468,19 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .re-asm select { flex: 1; min-width: 0; }
 .re-auto-row { margin: 0; font-size: 13px; }
 .re-auto-issues .lv-no { color: #b3261e; }
+/* 우리 집 추천 조합 (주방 탭) */
+.hc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hc-head h3 { margin: 0; }
+.hc-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.hc-card { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-soft); background: #fff; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.hc-card.on { border-color: #a50034; box-shadow: 0 0 0 2px rgba(165, 0, 52, .12); }
+.hc-card header { display: flex; align-items: center; gap: 6px; }
+.hc-type { padding: 1px 8px; border-radius: 999px; background: #fbf0f3; color: #a50034; font-size: 11px; font-weight: 600; }
+.hc-score { margin-left: auto; font-weight: 600; }
+.hc-row { margin: 0; }
+.hc-apps, .hc-why, .hc-checks { margin: 0; padding-left: 18px; }
+.hc-why small { color: var(--muted, #6b6f75); }
+.hc-card details summary { cursor: pointer; color: #4a4f55; }
 .re-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #eef0f2; color: #4a4f55; font-size: 11px; }
 .re-pend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px 6px 12px; margin-bottom: 6px; border-radius: 12px; border: 1.5px dashed var(--lg); background: #fff; font-size: 12.5px; }
 .re-pend > span:first-child { flex: 1 1 auto; align-self: center; }
