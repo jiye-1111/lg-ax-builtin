@@ -1304,6 +1304,26 @@ async def upload_floorplan(pid: str, file: UploadFile = File(...), s: Service = 
     return await run_in_threadpool(s.apply_floorplan, pid)  # 스캔한 집이면 도면 치수로 벽 길이를 맞춘다
 
 
+class PlanPlaceIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    auto: bool = False
+    rot_deg: float | None = None
+    scale: float | None = None
+    tx: float | None = None
+    ty: float | None = None
+
+
+@app.get("/api/projects/{pid}/floorplan/place")
+def get_floorplan_place(pid: str, s: Service = S):
+    return s.floorplan_place(pid)
+
+
+@app.put("/api/projects/{pid}/floorplan/place")
+def put_floorplan_place(pid: str, body: PlanPlaceIn, s: Service = S):
+    """스캔한 부분을 도면 위 어디에 놓을지: 사람이 놓은 자리 또는 auto=true면 코드가 다시 찾은 자리"""
+    return s.set_floorplan_place(pid, body.rot_deg, body.scale, body.tx, body.ty, auto=body.auto)
+
+
 @app.delete("/api/projects/{pid}/floorplan")
 def delete_floorplan(pid: str, s: Service = S):
     return s.clear_floorplan(pid)

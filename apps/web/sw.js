@@ -1,8 +1,8 @@
 // 서비스 워커: 화면 파일과 three.js는 캐시에서 먼저, API는 항상 서버에서 받는다.
-const VERSION = "lgb-shell-v125"; // LG 가전 대분류를 필터보다 먼저 (v124: 여러 개 같이 옮기기, 모두 치우기, 파티션 살 간격)
+const VERSION = "lgb-shell-v126"; // LG 가전 대분류를 필터보다 먼저 (v125: 도면에 맞추기)
 const SHELL = [
   "./", "./index.html", "./config.js", "./style.css", "./studio.css", "./app.js", "./manifest.webmanifest",
-  "./js/core.js", "./js/viewer.js", "./js/room3d.js", "./js/plan.js", "./js/pages.js", "./js/remodel.js", "./js/install.js", "./js/finishes.js", "./js/account.js", "./js/options.js", "./js/filters.js", "./js/measure.js", "./js/guide.js", "./js/tour.js", "./js/combos.js", "./js/hauni.js", "./js/kitchenplan.js", "./js/snap.js", "./js/collide.js", "./js/gapnote.js", "./js/energy.js", "./js/surface.js", "./js/cabinet.js", "./js/cabinet3d.js", "./js/kitchen.js", "./js/wallrun.js", "./js/wallbuild.js", "./js/baycard.js", "./js/hoodcard.js", "./js/rigs/g646.js",
+  "./js/core.js", "./js/viewer.js", "./js/room3d.js", "./js/plan.js", "./js/pages.js", "./js/remodel.js", "./js/install.js", "./js/finishes.js", "./js/account.js", "./js/options.js", "./js/filters.js", "./js/measure.js", "./js/guide.js", "./js/tour.js", "./js/combos.js", "./js/hauni.js", "./js/kitchenplan.js", "./js/snap.js", "./js/collide.js", "./js/gapnote.js", "./js/energy.js", "./js/surface.js", "./js/cabinet.js", "./js/cabinet3d.js", "./js/kitchen.js", "./js/wallrun.js", "./js/wallbuild.js", "./js/baycard.js", "./js/hoodcard.js", "./js/planfit.js", "./js/planmath.js", "./js/rigs/g646.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon.svg",
   "./vendor/fonts/PretendardVariable.woff2", "./img/hero-kitchen.webp", "./img/hero-kitchen-m.webp",
   "./vendor/three/three.module.min.js",

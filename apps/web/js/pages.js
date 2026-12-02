@@ -2,6 +2,7 @@
 import { $app, cleanup, esc, mm, api, apiUrl, post, put, toast, guard, localHomes, forgetHome, sampleHome, rememberSample, currentUser, homeThumb } from "./core.js";
 import { makeViewer } from "./viewer.js";
 import { planView } from "./plan.js";
+import { openPlanFit, resultSentence } from "./planfit.js";
 
 // 눌러서 바로 쓰는 샘플 집. 가상 예시는 ‘예시’, 실제 스캔은 ‘실제 스캔’으로 적는다.
 const SAMPLE_HOMES = [
@@ -197,9 +198,10 @@ const SLOT_NOTE = {
 
 const ROUGH_SCALE = "도면에 치수가 없어서 방문 폭을 90cm로 보고 크기를 어림했어요";
 
-// 도면을 올린 뒤 무슨 일이 있었는지 한 문장
+// 도면을 올린 뒤 무슨 일이 있었는지 한 문장 (스캔한 집은 도면 위 자리를 찾아 맞춘 결과)
 export function planResult(fp) {
   if (!fp) return "도면을 첨부했어요";
+  if (fp.applied?.by) return resultSentence(fp);
   if (fp.applied) return fp.applied.walls.length ? `벽 ${fp.applied.walls.length}곳을 도면 치수로 맞췄어요` : "도면과 스캔한 벽 길이가 이미 같아요";
   return fp.note ? `도면은 붙여 뒀어요. ${fp.note}` : "도면을 첨부했어요";
 }
@@ -339,6 +341,7 @@ export function floorplanBox(el, pid, project, onChange) {
       <div class="row"><b>${esc(fp.name)}</b><span class="spacer"></span>
         <a class="btn ghost small" href="${url}" target="_blank" rel="noopener">크게 보기</a><button class="small ghost" id="fpDel">삭제</button></div>
       ${project.scan?.source === "floorplan_image" ? `<p class="hint-sm">이 도면을 읽어서 만든 집이에요.${project.scan.scale_from === "door_width" ? ` ${ROUGH_SCALE}.` : ""}</p>` : fp.applied || fp.note ? `<p class="hint-sm">${esc(planResult(fp))}</p>` : ""}
+      ${fp.place ? `<div class="fp-fit"><button class="small${fp.place.found ? " ghost" : " primary"}" id="fpFit">도면에 맞추기</button><span class="hint-sm">스캔한 곳이 도면 어디인지 겹쳐 봐요</span></div>` : ""}
       ${fp.content_type.startsWith("image/") ? `<img class="floorplan" src="${url}" alt="도면">` : `<p class="muted">PDF 도면이 첨부되어 있습니다.</p>`}`
     : `<label class="drop" style="display:block;cursor:pointer">도면 이미지·PDF 올리기<input type="file" id="fpFile" accept=".png,.jpg,.jpeg,.webp,.pdf" hidden></label>`;
   const input = el.querySelector("#fpFile");
@@ -347,7 +350,11 @@ export function floorplanBox(el, pid, project, onChange) {
     drop.classList.add("busy"); drop.innerHTML = `<i class="spin" aria-hidden="true"></i>도면을 읽는 중`;
     const done = await uploadFloorplan(pid, input.files[0]).catch((e) => { onChange(); throw e; });
     toast(planResult(done.floorplan), !!done.floorplan?.note); onChange();
+    // 스캔한 곳을 도면에서 못 찾았으면 바로 겹쳐 놓는 화면을 연다
+    if (done.floorplan?.place && !done.floorplan.place.found) openPlanFit(pid, () => onChange());
   } });
+  const fit = el.querySelector("#fpFit");
+  if (fit) fit.onclick = guard(() => openPlanFit(pid, () => onChange()));
   const del = el.querySelector("#fpDel");
   if (del) del.onclick = guard(async () => { await api(`/api/projects/${pid}/floorplan`, { method: "DELETE" }); onChange(); });
 }
