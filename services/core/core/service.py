@@ -1669,10 +1669,11 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
     def move_placement(self, pid: str, placement_id: str, center_xz=None, yaw_rad: float | None = None,
                        snap: bool = True, color: str | None = None, sku: str | None = None, size_m=None,
                        hex: str | None = None, base_m: float | None = None, slot: bool = True, top_hex: str | None = None,
-                       part: str | None = None, check: bool | str = True) -> dict:
+                       part: str | None = None, check: bool | str = True, carry: bool = True) -> dict:
         """part: 색을 바꿀 부위(상판·다리·쿠션 등). 없으면 가구의 대표 색(hex).
         check: 옮기는 길에 다른 가구·벽이 있으면 처음 닿는 자리에서 멈춘다 (service_groups).
-               "end" = 화면이 같은 계산으로 길을 검사해 온 자리라 도착 자리만 본다. False = 안 본다 (그룹 이동·되돌리기)."""
+               "end" = 화면이 같은 계산으로 길을 검사해 온 자리라 도착 자리만 본다. False = 안 본다 (그룹 이동·되돌리기).
+        carry: 빌트인 정수기와 그 하부장은 한쪽을 옮기면 다른 쪽도 같이 간다. 둘 다 같이 옮기는 그룹 이동은 False."""
         room, p = self.get_room(pid), self.get_project(pid)
         x = self._find_placement(p, placement_id)
         changes, blocked = None, None
@@ -1741,12 +1742,22 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             elif turned_only:  # 제자리에서 돌리기만 했으면
                 pose = self._off_wall(room, p, prod, pose, placement_id)
             self._carry(p, x, pose)
+            was = (tuple(x["center_xz"]), x["yaw_rad"])
             x["center_xz"], x["yaw_rad"], x["wall_id"] = list(pose.center_xz), pose.yaw_rad, pose.wall_id
             x["zone_id"] = None  # 옮긴 순간부터 자유 배치
-            if self._inset(x["sku"]):  # 같이 놓은 하부장도 따라온다
-                p["scene_state"]["placements"] = [y for y in p["scene_state"]["placements"] if y.get("host_of") != placement_id]
-                if self._undersink(x["sku"]) or not surface_under(pose.center_xz, self._tops(room, p, prod, placement_id)):
-                    self._add_sink_cabinet(room, p, x)
+            if self._inset(x["sku"]):  # 같이 놓은 하부장도 따라온다 (같은 장 그대로, 놓인 모양 그대로)
+                cab = next((y for y in p["scene_state"]["placements"] if y.get("host_of") == placement_id), None)
+                if cab is not None and self._undersink(x["sku"]):  # 정수기 하부장은 같은 장 그대로 따라온다
+                    if carry:
+                        self._rigid(cab, was, pose, x.get("wall_id"))
+                else:  # 인덕션: 하부장을 빼고, 옮긴 자리에 조리대가 없으면 다시 놓는다
+                    p["scene_state"]["placements"] = [y for y in p["scene_state"]["placements"] if y.get("host_of") != placement_id]
+                    if self._undersink(x["sku"]) or not surface_under(pose.center_xz, self._tops(room, p, prod, placement_id)):
+                        self._add_sink_cabinet(room, p, x)
+            elif x.get("host_of") and carry:  # 빌트인 정수기를 품은 하부장을 옮기면 정수기도 같이
+                y = next((q for q in p["scene_state"]["placements"] if q["placement_id"] == x["host_of"]), None)
+                if y is not None and self._undersink(y["sku"]):
+                    self._rigid(y, was, pose, x.get("wall_id"))
         self._rejudge_all(room, p)
         self._save_project(p)
         out = self._rebuild(pid)
@@ -1757,6 +1768,17 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         if blocked:
             out["blocked"] = blocked
         return out
+
+    @staticmethod
+    def _rigid(y: dict, was: tuple, pose: Pose, wall_id: str | None) -> None:
+        """한 묶음으로 같이 가는 것(정수기 ↔ 그 하부장): 옮긴 것과 같은 만큼 옮기고 같은 만큼 돌린다."""
+        turn = pose.yaw_rad - was[1]
+        c, n = math.cos(turn), math.sin(turn)
+        dx, dz = y["center_xz"][0] - was[0][0], y["center_xz"][1] - was[0][1]
+        y["center_xz"] = [pose.center_xz[0] + dx * c - dz * n, pose.center_xz[1] + dx * n + dz * c]
+        y["yaw_rad"] = y["yaw_rad"] + turn
+        y["wall_id"] = wall_id
+        y["zone_id"] = None
 
     @staticmethod
     def _carry(p: dict, host: dict, pose: Pose) -> None:

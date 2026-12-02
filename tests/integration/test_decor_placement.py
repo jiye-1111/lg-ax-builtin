@@ -216,3 +216,41 @@ def test_door_snaps_into_a_partition_wall_and_tells_if_it_opens(c, pid):
     assert door["center_xz"] == pytest.approx(mid, abs=0.01)
     assert "hits_wall" not in {x["code"] for x in door["reasons"]} and "overlaps_placement" not in {x["code"] for x in door["reasons"]}
     assert abs(math.cos(door["yaw_rad"] - wall["yaw_rad"])) == pytest.approx(1, abs=1e-6)
+
+
+def test_built_in_water_purifier_and_its_cabinet_move_together(c, pid):
+    """지예: 빌트인 정수기는 장과 같이 생기는데 따로 움직였다. 어느 쪽을 옮기거나 돌려도 둘이 한 묶음으로 간다 (장은 새로 만들지 않는다)."""
+    import math
+    c.put(f"/api/projects/{pid}/objects/hidden", json={"hidden": True})
+    pls = c.post(f"/api/projects/{pid}/auto-place", json={"sku": "WU923AS"}).json()["scene_state"]["placements"]
+    wp = next(x for x in pls if x["sku"] == "WU923AS")
+    cab = next(x for x in pls if x.get("host_of") == wp["placement_id"])
+    off = (cab["center_xz"][0] - wp["center_xz"][0], cab["center_xz"][1] - wp["center_xz"][1])
+
+    def now():
+        p = c.get(f"/api/projects/{pid}").json()["scene_state"]["placements"]
+        return next(x for x in p if x["placement_id"] == wp["placement_id"]), [x for x in p if x.get("host_of") == wp["placement_id"]]
+
+    # 정수기를 옮기면 장이 같은 만큼 (같은 장 그대로)
+    to = [wp["center_xz"][0] + 0.4, wp["center_xz"][1] + 0.1]
+    r = c.patch(f"/api/projects/{pid}/placements/{wp['placement_id']}", json={"center_xz": to, "yaw_rad": wp["yaw_rad"], "snap": False, "check": "off"})
+    assert r.status_code == 200, r.text
+    w2, cabs = now()
+    assert len(cabs) == 1 and cabs[0]["placement_id"] == cab["placement_id"]
+    assert cabs[0]["center_xz"][0] - w2["center_xz"][0] == pytest.approx(off[0], abs=1e-4)
+    assert cabs[0]["center_xz"][1] - w2["center_xz"][1] == pytest.approx(off[1], abs=1e-4)
+    # 장을 옮기면 정수기가 따라온다
+    c2 = cabs[0]
+    to = [c2["center_xz"][0] - 0.3, c2["center_xz"][1]]
+    r = c.patch(f"/api/projects/{pid}/placements/{c2['placement_id']}", json={"center_xz": to, "yaw_rad": c2["yaw_rad"], "snap": False, "check": "off"})
+    assert r.status_code == 200, r.text
+    w3, cabs = now()
+    assert len(cabs) == 1 and cabs[0]["center_xz"] == pytest.approx(to, abs=1e-4)
+    assert w3["center_xz"][0] == pytest.approx(to[0] - off[0], abs=1e-4) and w3["center_xz"][1] == pytest.approx(to[1] - off[1], abs=1e-4)
+    # 장을 돌려도 정수기는 장 안 같은 자리에 (방향도 같이)
+    r = c.patch(f"/api/projects/{pid}/placements/{c2['placement_id']}", json={"center_xz": to, "yaw_rad": c2["yaw_rad"] + math.pi / 2, "snap": False, "check": "off"})
+    assert r.status_code == 200, r.text
+    w4, cabs = now()
+    assert w4["yaw_rad"] == pytest.approx(cabs[0]["yaw_rad"], abs=1e-6)
+    d = math.dist(w4["center_xz"], cabs[0]["center_xz"])
+    assert d == pytest.approx(math.hypot(*off), abs=1e-4)

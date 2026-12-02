@@ -130,7 +130,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     run_id: null, wall_id: null, room: start.room || start.run?.room || null, rows: { base: [], wall: [] },
     pending: null, sel: null, moves: {}, kitchen: {}, rep: null, cabs: {}, busy: false, seq: 0, picking: false,
     adding: false, palRoom: start.room === "living" ? "living" : "kitchen", note: start.note || "", dirty: false, savedAny: false,
-    leaving: false, ceilOk: false,
+    leaving: false, ceilOk: false, folded: false,
   };
   let first = start.rows ? TIERS.flatMap((t) => (start.rows[t] || []).map((m) => ({ t, m }))) : [];
   const all = () => TIERS.flatMap((t) => st.rows[t].map((m, i) => ({ m, t, i })));
@@ -174,8 +174,56 @@ export function openRunEditor(mount, ctx, start = {}) {
     mount.dataset.ver = String(seq); // 미리보기를 받아 다시 그린 횟수 (브라우저 점검이 기다린다)
   };
 
+  // ---------- 되돌리기 (이 벽 편집 전체, 50번까지) ----------
+  // 고치기 전 모습을 쌓아 둔다. 미리보기 중인 장은 아직 놓은 것이 아니라 넣지 않는다.
+  // 되돌린 모습이 마지막 저장과 다르면 '저장 안 됨'이 되고, 저장을 눌러야 반영된다
+  const HIST_MAX = 50;
+  const hist = { past: [], future: [], saved: "" };
+  const core = (o) => JSON.stringify({ rows: o.rows, moves: o.moves, kitchen: o.kitchen });
+  const CFG_KEYS = ["preset", "kind", "outer_mm", "parts", "finish", "glass", "base_mm", "mode", "measured_mm"];
+  const snap = () => {
+    const rows = {}, cfg = {};
+    for (const t of TIERS) {
+      rows[t] = st.rows[t].filter((m) => m.uid !== st.pending).map(({ _pid, uid: _u, ...m }) => m);
+      // 지운 뒤 저장한 장을 되살릴 때 쓸 설정 (그 번호의 장이 이미 없으면 이 값으로 새로 만든다)
+      for (const m of st.rows[t]) { const c = m.id && st.cabs[m._pid]; if (c) cfg[m.id] = Object.fromEntries(CFG_KEYS.filter((k) => c[k] != null).map((k) => [k, c[k]])); }
+    }
+    return JSON.stringify({ rows, moves: st.moves, kitchen: st.kitchen, cfg });
+  };
+  const histSync = () => ctx.onHist?.();
+  const remember = () => {
+    const now = snap();
+    if (hist.past[hist.past.length - 1] === now) return;
+    hist.past.push(now);
+    if (hist.past.length > HIST_MAX) hist.past.shift();
+    hist.future.length = 0;
+    histSync();
+  };
+  const histReset = () => { hist.past.length = 0; hist.future.length = 0; hist.saved = core(JSON.parse(snap())); histSync(); };
+  const restoreSnap = (txt) => {
+    const o = JSON.parse(txt);
+    const alive = new Set(ctx.placed().map((x) => x.placement_id));
+    const back = (m) => (m.id && !alive.has(m.id) && o.cfg?.[m.id] ? { ...o.cfg[m.id], ...m, id: undefined, uid: uid() } : { ...m, uid: uid() });
+    st.rows = { base: (o.rows.base || []).map(back), wall: (o.rows.wall || []).map(back) };
+    st.moves = o.moves || {}; st.kitchen = o.kitchen || {};
+    st.pending = null; st.sel = null; st.adding = false; st.leaving = false;
+    st.dirty = core(o) !== hist.saved;
+    refresh(); render(); histSync();
+  };
+  const travel = (from, to, msg) => {
+    if (st.busy || !st.wall_id) return;
+    if (st.pending && from === hist.past) { dropPending(); ctx.toast("미리보기를 취소했어요"); return; }
+    const txt = from.pop();
+    if (txt == null) { histSync(); return; }
+    if (st.pending) dropPending(false);
+    to.push(snap());
+    if (to.length > HIST_MAX) to.shift();
+    restoreSnap(txt);
+    ctx.toast(st.dirty ? `${msg}. 저장을 눌러야 반영돼요` : msg);
+  };
+
   // ---------- 바꾸기 ----------
-  const change = (fn, dirty = true) => { fn(); if (dirty) st.dirty = true; refresh(); render(); };
+  const change = (fn, dirty = true) => { if (dirty) remember(); fn(); if (dirty) st.dirty = true; refresh(); render(); };
   const tierOf = (p) => (ctx.kinds[p.kind]?.band === "wall" ? "wall" : "base");
   /** 카탈로그에서 고른 모듈을 미리보기로만 넣는다 (취소하면 아무것도 안 남음) */
   const startAdd = (pid, extra = {}) => {
@@ -186,13 +234,14 @@ export function openRunEditor(mount, ctx, start = {}) {
     st.rows[tierOf(p)].push(m);
     st.pending = m.uid; st.sel = { type: "mod", uid: m.uid }; st.adding = false;
     if (!st.room && p.room) st.room = p.room;
-    refresh(); render();
+    refresh(); render(); ctx.onHist?.();
   };
   const dropPending = (redo = true) => {
     const q = st.pending && find(st.pending);
     if (q) st.rows[q.t].splice(q.i, 1);
     st.pending = null; st.sel = null;
     if (redo) { refresh(); render(); }
+    ctx.onHist?.();
   };
   const patch = (u, fn) => change(() => { const q = find(u); if (q) fn(q.m, q); });
   const cfgOf = (m) => st.cabs[m._pid] || null;
@@ -202,6 +251,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     if (st.busy || !st.wall_id) return null;
     st.busy = true; render();
     const placing = st.pending && find(st.pending);
+    const before = snap();
     try {
       const r = await ctx.api(`/api/projects/${ctx.pid}/runs`, { method: "POST", body: JSON.stringify(spec()) });
       const run = r.run.run;
@@ -209,6 +259,11 @@ export function openRunEditor(mount, ctx, start = {}) {
       const keep = placing ? { t: placing.t, i: placing.i } : st.sel?.type === "mod" ? find(st.sel.uid) : null;
       for (const t of TIERS) st.rows[t] = (run.rows[t] || []).map((x) => ({ uid: uid(), id: x.id, s_mm: x.s_mm, fill: x.fill }));
       st.pending = null; st.moves = {}; st.kitchen = {}; st.dirty = false; st.savedAny = true;
+      if (placing) { // 놓기도 되돌릴 수 있게: 놓기 전 모습을 쌓는다
+        hist.past.push(before); if (hist.past.length > HIST_MAX) hist.past.shift(); hist.future.length = 0;
+      }
+      // 저장 뒤 장 번호가 생긴다: 쌓아 둔 모습의 같은 자리 장에도 그 번호를 붙여 되돌릴 때 새로 만들지 않게
+      hist.saved = core(JSON.parse(snap())); histSync();
       if (keep && st.rows[keep.t][keep.i]) st.sel = { type: "mod", uid: st.rows[keep.t][keep.i].uid };
       else if (st.sel?.type === "mod") st.sel = null;
       ctx.saved(r);
@@ -396,21 +451,47 @@ export function openRunEditor(mount, ctx, start = {}) {
         ${label ? `<option value="none">가전 빼기</option>` : ""}</select></div>`;
   };
   // 벽은 3D에서 누른다 (커서를 올린 벽이 옅게 물든다). 벽을 눌러도 장은 생기지 않는다
-  const wallStep = () => `<div class="re-step"><h3>어느 벽을 꾸밀까요?</h3><p>3D에서 벽을 누르면 그 벽을 편집해요. 장은 생기지 않고, 이미 놓은 장과 냉장고는 그대로 불러와요.</p></div>`;
+  // 먼저 넣을 빌트인 가전(선택): 고르면 벽을 누를 때 그 가전 칸 하나만 미리보기로 시작한다 (자동으로 늘어놓지 않는다)
+  const bays = () => P.presets.filter((p) => p.bay && ctx.kinds[p.kind]?.host?.length && p.kind !== "hood_cab");
+  const bayFor = (cat) => bays().find((p) => ctx.kinds[p.kind].host.includes(cat));
+  const firstHtml = () => {
+    const placed = ctx.placed().filter((x) => !x.cab && !x.in_cab && !String(x.sku).startsWith("decor:") && bayFor(ctx.category(x.sku)));
+    const pick = st.firstPick;
+    const opts = bays().map((b) => {
+      const cand = ctx.candidates(b.kind);
+      return cand.length ? `<optgroup label="${esc(b.label)}">${cand.map((q) => `<option value="${esc(b.id)}|${esc(q.sku)}">${esc(q.name)} · ${esc(q.sku)}${q.rule ? "" : " (공식 기준 없음)"}</option>`).join("")}</optgroup>` : "";
+    }).join("");
+    return `<div class="re-first" role="group" aria-label="먼저 넣을 빌트인 가전">
+      <h4>먼저 넣을 빌트인 가전 <small>선택</small></h4>
+      ${pick ? `<p class="re-first-on"><b>${esc(pick.label)}</b> 칸부터 시작해요 <button class="ghost small" id="reFirstClear">빼기</button></p>`
+        : `<p>고르면 벽을 누를 때 그 가전이 들어갈 장부터 미리 보여 줘요. 안 고르면 빈 벽에서 시작해요.</p>`}
+      ${placed.length ? `<div class="re-chips">${placed.map((x) => `<button class="re-chip${pick?.id === x.placement_id ? " on" : ""}" data-first-id="${esc(x.placement_id)}">놓은 ${esc(ctx.nameOf(x.sku))}</button>`).join("")}</div>` : ""}
+      <select id="reFirstSku" aria-label="넣을 빌트인 가전 모델 고르기"><option value="">${placed.length ? "다른 모델 고르기" : "모델 고르기"}</option>${opts}</select></div>`;
+  };
+  const wallStep = () => `<div class="re-step"><h3>어느 벽을 꾸밀까요?</h3><p>3D에서 벽을 누르면 그 벽을 편집해요. 장은 생기지 않고, 이미 놓은 장과 냉장고는 그대로 불러와요.</p>${firstHtml()}</div>`;
   const leaveHtml = () => (st.leaving ? `<div class="re-leave" role="alertdialog" aria-label="저장하지 않은 변경"><span>저장하지 않은 변경이 있어요</span>
     <button class="primary small" id="reLeaveSave">저장하고 닫기</button><button class="ghost small" id="reLeaveDrop">저장하지 않고 닫기</button><button class="ghost small" id="reLeaveBack">계속 고치기</button></div>` : "");
 
+  const FOLD_IC = (open) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${open ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"}"/></svg>`;
   const render = () => {
     const rep = st.rep;
     mount.hidden = false;
     mount.classList.toggle("compact", !st.wall_id);
+    mount.classList.toggle("folded", !!st.folded);
     const pickOn = !st.wall_id;
     if (pickOn !== st.picking) { st.picking = pickOn; ctx.wallPick(pickOn); }
     const wn = st.wall_id ? ctx.room.walls.findIndex((w) => w.wall_id === st.wall_id) + 1 : 0;
+    if (st.folded) { // 접은 패널: 3D를 넓게 보고, 띠를 누르면 다시 펼친다
+      mount.innerHTML = `<button class="ghost re-fold" id="reUnfold" aria-expanded="false" aria-label="벽면 맞춤가구 펼치기" title="펼치기">${FOLD_IC(false)}</button>
+        <span class="re-flabel">벽면 맞춤가구<small> · ${st.wall_id ? `벽 ${wn}${st.dirty ? " · 저장 안 됨" : ""}` : "벽 고르기"}</small></span>`;
+      mount.onclick = () => { st.folded = false; mount.onclick = null; render(); ctx.resized?.(); };
+      return;
+    }
+    mount.onclick = null;
     const empty = rep && !rep.modules.length && !st.pending;
     const ceil = rep ? (rep.kitchen.ceiling.mm || rep.kitchen.ceiling.suggest_mm || 2400) : 2400;
     mount.innerHTML = `<div class="re-head"><div><span class="cab-kicker">벽면 맞춤가구</span><h2>${st.wall_id ? `벽 ${wn}` : "벽 고르기"}${st.dirty ? ` <small class="re-dirty">저장 안 됨</small>` : ""}</h2></div>
-        <div class="re-headbtn">${st.wall_id ? `<button class="ghost small" id="reWall">다른 벽</button>` : ""}
+        <div class="re-headbtn"><button class="ghost re-fold" id="reFold" aria-expanded="true" aria-label="패널 접기" title="패널 접기 (3D를 넓게)">${FOLD_IC(true)}</button>${st.wall_id ? `<button class="ghost small" id="reWall">다른 벽</button>` : ""}
         ${st.wall_id && rep ? `<button class="ghost small" id="reCeilEdit">${rep.kitchen.ceiling.ok ? `천장 ${n0(rep.kitchen.ceiling.mm)} mm` : "천장 높이"}</button>` : ""}
         <button class="ghost small" id="reCancel">닫기</button>
         ${st.wall_id ? `<button class="primary small" id="reOk" ${!st.dirty || st.pending || st.busy ? "disabled" : ""}>저장</button>` : ""}</div></div>
@@ -440,6 +521,27 @@ export function openRunEditor(mount, ctx, start = {}) {
   const wire = () => {
     const $ = (s) => mount.querySelector(s);
     const num = (el) => (el.value === "" ? null : Number(el.value));
+    mount.querySelectorAll("[data-first-id]").forEach((b) => b.addEventListener("click", () => {
+      const x = ctx.placed().find((q) => q.placement_id === b.dataset.firstId);
+      const bp = x && bayFor(ctx.category(x.sku));
+      if (!bp) return;
+      st.firstPick = { id: x.placement_id, label: ctx.nameOf(x.sku) };
+      first = [{ t: "base", m: { preset: bp.id, app: { id: x.placement_id } } }];
+      // 놓은 가전 옆 벽이 하나뿐이면 그 벽을 바로 연다 (가전은 옮기지 않고 그 자리에서 감싼다)
+      const near = nearWalls(ctx.room, x.center_xz);
+      if (near.length === 1 || (near.length > 1 && near[1].d - near[0].d > 0.25)) { loadWall(near[0].w.wall_id); return; }
+      ctx.toast(`${josa(st.firstPick.label, "이가")} 들어갈 장을 붙일 벽을 3D에서 눌러 주세요`);
+      render();
+    }));
+    $("#reFirstSku")?.addEventListener("change", (e) => {
+      const [pre, sku] = e.target.value.split("|");
+      if (!sku) return;
+      st.firstPick = { sku, label: ctx.nameOf(sku) };
+      first = [{ t: "base", m: { preset: pre, app: { sku } } }];
+      render();
+    });
+    $("#reFirstClear")?.addEventListener("click", () => { st.firstPick = null; first = []; render(); });
+    $("#reFold")?.addEventListener("click", (e) => { e.stopPropagation(); st.folded = true; render(); ctx.resized?.(); });
     $("#reCancel")?.addEventListener("click", () => (st.dirty || st.pending ? (st.pending && !st.dirty ? (dropPending(false), close()) : (st.leaving = true, render())) : close()));
     $("#reLeaveSave")?.addEventListener("click", async () => { if (st.pending) dropPending(false); if (await save()) close(); });
     $("#reLeaveDrop")?.addEventListener("click", () => close());
@@ -594,6 +696,7 @@ export function openRunEditor(mount, ctx, start = {}) {
 
   // '앞면 맞추기'(가전 장 검토 카드): 서버가 옆 장 깊이를 가전 장에 맞춘 값을 미리 받아 모듈 값으로 옮긴다 (저장 전까지 미리보기)
   const alignFront = async () => {
+    remember();
     try {
       const r = await ctx.api(`/api/projects/${ctx.pid}/runs/preview`, { method: "POST", body: JSON.stringify({ ...spec(), align_front: true }) });
       for (const m of r.modules) {
@@ -612,7 +715,7 @@ export function openRunEditor(mount, ctx, start = {}) {
 
   /** 벽 고르기: 그 벽만 정한다. 저장된 장·냉장고는 그대로 불러오고, 새 장은 만들지 않는다 */
   const loadWall = async (wid) => {
-    st.wall_id = wid; st.sel = null; st.pending = null; st.moves = {}; st.adding = false; st.rep = null; st.dirty = false;
+    st.wall_id = wid; st.folded = false; st.sel = null; st.pending = null; st.moves = {}; st.adding = false; st.rep = null; st.dirty = false;
     const saved = (ctx.runs() || []).find((r) => r.wall_id === wid);
     st.run_id = saved?.run_id || null;
     st.rows = { base: [], wall: [] };
@@ -628,9 +731,10 @@ export function openRunEditor(mount, ctx, start = {}) {
       const pm = { uid: uid(), preset: m.preset, s_mm: null, fill: true, ...(m.app ? { app: m.app } : {}) };
       st.rows[t].push(pm);
       st.pending = pm.uid; st.sel = { type: "mod", uid: pm.uid };
-      first = [];
+      first = []; st.firstPick = null;
     }
     ctx.lookWall?.(wid);
+    histReset();
     refresh(); render();
   };
   const pickWall = (wid) => {
@@ -665,5 +769,8 @@ export function openRunEditor(mount, ctx, start = {}) {
     has: (pid) => !!modOf(pid) || !!fridgeOf(pid),
     cancel: () => close(),
     redraw: () => { if (st.rep) { st.doors = ctx.doors(st.rep.scene_state) || []; render(); } },
+    undo: () => travel(hist.past, hist.future, "되돌렸어요"),
+    redo: () => travel(hist.future, hist.past, "다시 했어요"),
+    hist: () => ({ undo: !!st.wall_id && (hist.past.length > 0 || !!st.pending), redo: !!st.wall_id && hist.future.length > 0 }),
   };
 }

@@ -148,9 +148,11 @@ class GroupMixin:
         dx, dz = r["delta"]
         hit = self._thing(room, p, r["hit"]) if r["hit"] else None
         if abs(dx) > 1e-9 or abs(dz) > 1e-9:
+            moving = set(ids)  # 정수기·하부장 둘 다 같이 옮기면 각자 한 번씩만 (따라가기로 두 번 옮기지 않게)
             for x in members:
+                both = bool({x.get("host_of"), *(q["placement_id"] for q in pls.values() if q.get("host_of") == x["placement_id"])} & moving - {None})
                 self.move_placement(pid, x["placement_id"], [x["center_xz"][0] + dx, x["center_xz"][1] + dz], None,
-                                    snap=False, slot=False, check=False)
+                                    snap=False, slot=False, check=False, carry=not both)
         out = self._rebuild(pid)
         out["moved_xz"] = [dx, dz]
         if hit:

@@ -199,3 +199,15 @@ def test_first_free_spot_for_a_new_module_skips_doors_and_taken_space():
     out = layout(door, run_at([("a", 900)]), {"a": cfg("base_door")})
     assert first_fit(out, "base", 800) == 1500      # 문(0~900)과 장(900~1500) 다음
     assert first_fit(out, "base", 5000) is None     # 들어갈 자리가 없으면 정하지 않는다
+
+
+def test_fit_spots_lists_every_candidate_left_to_right_and_skips_doors():
+    from recommender.runs import first_fit, fit_spots
+    door = {**WALL, "openings": [{"opening_id": "d", "type": "door", "wall_id": "w0", "offset_m": 1.0, "width_m": 0.9, "height_m": 2.1, "sill_m": 0}]}
+    out = layout(door, run_at([]), {})
+    spots = fit_spots(out, "base", 600, step=100)
+    assert spots[0] == first_fit(out, "base", 600) == 0
+    assert all(not (s < 1900 and s + 600 > 1000) for s in spots)  # 문(1,000~1,900) 앞에는 후보가 없다
+    assert 400 in spots and 1900 in spots                          # 문 왼쪽 끝에 붙인 자리, 문 바로 오른쪽
+    assert spots == sorted(spots) and len(set(spots)) == len(spots)
+    assert fit_spots(out, "base", 50000) == []

@@ -576,8 +576,8 @@ export async function customer(pid) {
     // 끄는 길에 다른 가구·벽이 있으면 닿는 자리에서 멈춘다 (그룹이면 구성원 모두의 실제 형상으로)
     block: (h, from, to, yaw) => {
       if (h.kind !== "placement") return to;
-      const g = h.group && moveSet(h.id);
-      const r = blockMove(g ? [h.id, ...g.ids.filter((i) => i !== h.id)] : [h.id], yaw, from, to, h.surface === "wall" ? h.y : undefined);
+      const g = h.group && moveSet(h.id), mate = h.group && !g && pairOf(h.id);
+      const r = blockMove(g ? [h.id, ...g.ids.filter((i) => i !== h.id)] : mate ? [h.id, mate] : [h.id], yaw, from, to, h.surface === "wall" ? h.y : undefined);
       blockNote(r.hit, r.normal);
       return r.xz;
     },
@@ -757,6 +757,15 @@ export async function customer(pid) {
   // Ctrl(⌘)+클릭으로 고르기에 더하거나 빼고, Ctrl+G로 묶는다. 그룹은 가구 id만 묶는다 (형상·색은 각자 그대로)
   let multi = new Set();
   const groupOf = (id) => (id && (project?.scene_state.groups || []).find((g) => g.ids.includes(id))) || null;
+  // 빌트인 정수기와 같이 놓인 하부장은 늘 한 묶음 (들면 같이 들리고, 서버도 한쪽을 옮기면 다른 쪽을 같이 옮긴다)
+  const pairOf = (id) => {
+    const pls = project?.scene_state.placements || [];
+    const x = id && pls.find((q) => q.placement_id === id);
+    if (!x) return null;
+    const y = x.host_of ? pls.find((q) => q.placement_id === x.host_of) : pls.find((q) => q.host_of === id);
+    const wp = x.host_of ? y : x;
+    return y && prodOf(wp?.sku)?.category === "water_purifier" ? y.placement_id : null;
+  };
   // 같이 움직일 묶음: Ctrl·Shift로 여러 개 골랐으면 고른 것 전부(묶지 않아도), 아니면 그 가구의 그룹
   // 고른 것 중 그룹에 든 가구가 있으면 그 그룹 구성원도 같이 (그룹은 늘 함께 움직인다)
   const moveSet = (id) => {
@@ -860,7 +869,7 @@ export async function customer(pid) {
   window.__lgbWallSpot = (id) => viewer.wallSpot(id);
   window.__lgbCam = (c) => viewer.setCamera(c);
   window.__lgbSelect = (id) => { if (!project) return; selPl = id; selObj = null; draw(); renderInspector(); };
-  const endRun = () => { runEd = null; realState = null; studio.classList.remove("run-on"); setHint(); };
+  const endRun = () => { runEd = null; realState = null; studio.classList.remove("run-on"); setHint(); syncUndo(); };
   const openRun = (start = {}) => {
     if (!cabPresets || !project || !room) { toast("맞춤가구 목록을 아직 못 불러왔어요", true); return; }
     if (runEd) runEd.cancel();
@@ -892,7 +901,9 @@ export async function customer(pid) {
       wallPick: (on) => { viewer.setWallPick(on, "hover"); setHint(on ? "3D에서 맞춤가구를 만들 벽을 눌러 주세요" : undefined); },
       lookWall: (wid) => { const w = room.walls.find((q) => q.wall_id === wid); if (w) viewer.lookAt([(w.start[0] + w.end[0]) / 2, (w.start[1] + w.end[1]) / 2]); },
       look: (xz) => viewer.lookAt(xz),
+      onHist: () => syncUndo(),
     }, start);
+    syncUndo();
   };
   // 제품 상세의 '맞춤장 만들기': 이미 놓은 가전이면 그 자리에서 감싸고(새로 놓지 않음), 아니면 벽을 골라 같이 미리 본다
   const cabForProduct = (p) => {
@@ -1447,10 +1458,11 @@ export async function customer(pid) {
   };
 
   // ---- 되돌리기: 놓기·옮기기·돌리기·빼기·가구 치우기를 한 단계씩 되돌린다 ----
+  const UNDO_MAX = 50; // 되돌리기·다시 하기는 50번까지 (벽면 맞춤가구 편집기도 같은 수)
   const undoStack = [], undoIds = {}; // 뺐다가 되돌린 제품은 번호가 새로 붙으므로 옛 번호 → 새 번호
   const undoBtn = document.getElementById("undo");
   const liveId = (id) => { while (undoIds[id]) id = undoIds[id]; return id; };
-  const remember = (step) => { undoStack.push(step); if (undoStack.length > 30) undoStack.shift(); redoStack.length = 0; syncUndo(); };
+  const remember = (step) => { undoStack.push(step); if (undoStack.length > UNDO_MAX) undoStack.shift(); redoStack.length = 0; syncUndo(); };
   // 되돌리기는 그 자리로 그대로 (길 검사 없이: 원래 있던 자리다)
   const poseStep = (x) => ({ kind: "pose", id: x.placement_id, body: { center_xz: [...x.center_xz], yaw_rad: x.yaw_rad, ...(isDecor(x.sku) ? sizeArgs(x) : { sku: x.sku }), ...(x.hung ? { base_m: x.base_m || 0 } : {}), snap: false, slot: false, check: "off" } });
   const rememberPlacement = (plid) => {
@@ -1558,14 +1570,18 @@ export async function customer(pid) {
   };
   const redoStack = [];
   const redoBtn = document.getElementById("redo");
-  const syncUndo = () => { undoBtn.disabled = !undoStack.length; redoBtn.disabled = !redoStack.length; };
+  const syncUndo = () => {
+    const h = runEd?.hist?.(); // 벽면 맞춤가구 편집 중에는 편집기 안의 되돌리기를 쓴다
+    undoBtn.disabled = h ? !h.undo : !undoStack.length; redoBtn.disabled = h ? !h.redo : !redoStack.length;
+  };
   const travel = (from, to, msg) => guard(async () => {
+    if (runEd) { if (from === undoStack) runEd.undo(); else runEd.redo(); return; }
     const step = from.pop();
     syncUndo();
     if (!step) return;
     viewer.cancelHold();
     const back = await applyStep(step);
-    if (back) { to.push(back); if (to.length > 30) to.shift(); }
+    if (back) { to.push(back); if (to.length > UNDO_MAX) to.shift(); }
     syncUndo();
     toast(msg);
     setHint();
@@ -1785,6 +1801,10 @@ export async function customer(pid) {
     if (g && item && viewer.hold(item, point, g.ids.filter((i) => i !== hit.id).map((id) => ({ kind: "placement", id })))) {
       setHint(`${g.group_id ? "그룹을" : `고른 ${g.ids.length}개를`} 들고 있어요: 놓을 곳을 누르세요 · 간격과 방향 그대로 같이 움직여요 · Esc 취소`); return;
     }
+    const mate = !g && hit.type === "placement" && pairOf(hit.id);
+    if (mate && item && viewer.hold(item, point, [{ kind: "placement", id: mate }])) {
+      setHint("정수기와 하부장을 같이 들고 있어요: 놓을 곳을 누르세요 · R 돌리기 · Esc 취소"); return;
+    }
     if (item && viewer.hold(item, point)) setHint(item.surface === "wall" ? HANG_HINT : item.surface === "product"
       ? "들고 있어요: 식탁·아일랜드·하부장 위를 가리키면 그 위로 올라가요 · 바닥을 누르면 내려놓기 · R 돌리기 · Esc 취소 · Delete 지우기"
       : "들고 있어요: 놓을 곳을 누르세요 · R 돌리기(Shift 반대, Alt 15°) · 방향키 살짝 옮기기 · Esc 취소 · Delete 지우기");
@@ -1843,7 +1863,16 @@ export async function customer(pid) {
     const it = viewer.dropHold(); setHint(); lastBlock = null;
     const set = it?.group && moveSet(it.id);
     if (set) { saveGroupMove(set, [it.xz[0] - it.start[0], it.xz[1] - it.start[1]]); return; }
-    if (it?.turned) markTurned(it); if (it) savePose(it);
+    if (it?.turned) markTurned(it);
+    const mate = it?.kind === "placement" && pairOf(it.id);
+    if (mate) { // 같이 든 하부장(또는 정수기)도 저장 응답 전에 그 자리로 (서버도 같은 만큼 옮긴다)
+      const a = plOf(it.id), b = plOf(mate);
+      if (a && b) {
+        const t = it.yaw - a.yaw_rad, c = Math.cos(t), n = Math.sin(t), dx = b.center_xz[0] - a.center_xz[0], dz = b.center_xz[1] - a.center_xz[1];
+        b.center_xz = [it.xz[0] + dx * c - dz * n, it.xz[1] + dx * n + dz * c]; b.yaw_rad += t;
+      }
+    }
+    if (it) savePose(it);
   };
   // 여러 개 고른 것 지우기: 되돌리기 한 번에 다 돌아온다
   const removeMany = guard(async (ids) => {
