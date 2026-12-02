@@ -215,4 +215,43 @@ def test_a_timeout_is_not_tried_again(monkeypatch):
     monkeypatch.setattr(openai, "OpenAI", Client)
     with pytest.raises(PlanReadError):
         plan_read.read_plan(b"x", "image/png", provider="openai")
-    assert made["max_retries"] == 0 and made["timeout"] >= 100
+    assert made["max_retries"] == 0 and made["timeout"] == plan_read.TIMEOUT_S
+
+
+def test_default_timeout_waits_long_enough_for_low(monkeypatch):
+    # low도 56초까지 걸렸다. 서버 .env에 값이 없으면 120초를 기다린다 (테스트 PC의 .env 값과 상관없이)
+    import importlib
+
+    from core import plan_read
+
+    monkeypatch.delenv("PLAN_AI_TIMEOUT_S", raising=False)
+    try:
+        assert importlib.reload(plan_read).TIMEOUT_S == 120
+    finally:
+        monkeypatch.undo()
+        importlib.reload(plan_read)
+
+
+@pytest.mark.parametrize("reason", ["실제 크기를 mm 단위로 정할 근거가 없어요", "문 하나를 기준으로 가정해도 될지 알려 주세요", "축척을 어림할 수 없어요"])
+def test_other_ways_of_asking_about_size_also_get_a_go_ahead(monkeypatch, reason):
+    # 서버에서 같은 도면을 다섯 번 읽었더니 두 번은 크기를 되묻는 말로 끝났다
+    monkeypatch.delenv("PLAN_AI_TILES", raising=False)
+    asks = PlanRead(readable=False, scale_from="none", reason=reason)
+    c = TwoAnswers(asks, box().model_copy(update={"scale_from": "door_width"}))
+    assert read_plan(b"x", "image/png", client=c, provider="openai").readable and len(c.calls) == 2
+
+
+def test_giving_up_because_the_plan_is_complicated_gets_one_more_try(monkeypatch):
+    # 서버에서 실제 도면을 low로 읽었을 때 "벽이 복잡하고 시작점이 명확하지 않아 좌표화하기 어렵다"며 손을 놓았다
+    monkeypatch.delenv("PLAN_AI_TILES", raising=False)
+    gave_up = PlanRead(readable=False, scale_from="dimensions",
+                       reason="도면의 내부 벽과 문·창의 분할이 매우 복잡하고 일부 벽의 중심선 위치가 명확하지 않아 좌표화하기 어렵습니다.")
+    c = TwoAnswers(gave_up, box())
+    assert read_plan(b"x", "image/png", client=c, provider="openai").readable and len(c.calls) == 2
+    assert "대략" in c.calls[1]["messages"][1]["content"][-1]["text"]
+
+
+def test_complicated_plans_are_not_a_reason_to_stop():
+    from core.plan_read import SYSTEM
+
+    assert "복잡" in SYSTEM and "readable=false로 하지 않는다" in SYSTEM

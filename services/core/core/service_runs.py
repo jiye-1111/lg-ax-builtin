@@ -13,8 +13,8 @@ import math
 
 from recommender import bay, kitchen_req, niche
 from recommender.cabinet import KINDS, normalize, suggest
-from recommender.pose import _thick, room_center
-from recommender.runs import (TIERS, WALL_GAP_MM, align_counter, band, first_fit, frame, from_s, layout, preset_cfg, presets,
+from recommender.pose import Pose, _thick, room_center
+from recommender.runs import (TIERS, WALL_GAP_MM, align_counter, band, fit_spots, frame, from_s, josa, layout, preset_cfg, presets,
                               to_s)
 
 from .decor import PREFIX
@@ -193,7 +193,9 @@ class RunMixin:
                         rule = self._bay_rule({"cab": cfgs[r["id"]]}, y["sku"])
                         x_off = bay.geometry(rule, cfgs[r["id"]])["x_mm"] if rule else 0
                         r["s_mm"] = round(to_s(fr, y["center_xz"])[0] - x_off - cfgs[r["id"]]["outer_mm"]["w"] / 2, 1)
-            self._auto_spots(p, fr, wall, rows, cfgs)
+            cands = self._auto_spots(p, fr, wall, rows, cfgs)
+        else:
+            cands = {}
         notes = []
         if spec.get("align"):
             ids = [r["id"] for r in rows["base"]]
@@ -219,6 +221,7 @@ class RunMixin:
         self._run_place(room, p, run, cfgs, wall)
         for mid, app in apps.items():
             self._run_link(p, mid, app)
+        self._auto_judge(room, p, fr, run, cfgs, cands)
         self._rejudge_all(room, p)
         notes += self._run_moved(p, apps, before)
         return self._run_report(room, p, run, wall, notes)
@@ -298,11 +301,13 @@ class RunMixin:
                         "in_cab": y.get("in_cab")})
         return out
 
-    def _auto_spots(self, p: dict, fr: dict, wall: dict, rows: dict, cfgs: dict) -> None:
-        """자리를 안 정한 새 모듈(+ 가구 추가): 그 높이 구간의 빈 자리 중 가장 왼쪽을 제안한다. 다른 장은 옮기지 않는다."""
+    def _auto_spots(self, p: dict, fr: dict, wall: dict, rows: dict, cfgs: dict) -> dict:
+        """자리를 안 정한 새 모듈(+ 가구 추가): 그 높이 구간의 빈 자리 중 가장 왼쪽을 제안한다. 다른 장은 옮기지 않는다.
+        돌려줌: 모듈 id → 다른 후보 자리들 (놓아 본 뒤 스캔 가구·문 열림에 걸리면 다음 후보로, _auto_judge)."""
         todo = [(t, r) for t in TIERS for r in rows[t] if r.get("s_mm") is None]
+        cands = {}
         if not todo:
-            return
+            return cands
         mine = set(cfgs)
         for t, r in todo:
             placed = {tt: [x for x in rows[tt] if x.get("s_mm") is not None] for tt in TIERS}
@@ -312,10 +317,52 @@ class RunMixin:
             for x in things:  # 세트 밖 물건(냉장고 등)도 자리를 차지한다
                 for tt in ("base", "wall") if x["y1"] > 1400 else ("base",):
                     lay["usage"][tt]["free"] = [seg for a, b in lay["usage"][tt]["free"] for seg in _cut((a, b), (x["s0"], x["s1"]))]
-            spot = first_fit(lay, "wall" if t == "wall" else band(c), c["outer_mm"]["w"])
-            if spot is None:
-                raise self._invalid(f"이 벽에 {self._cab_label(c)}을 놓을 빈 자리가 없어요. 다른 장을 옮기거나 줄여 주세요")
-            r["s_mm"] = spot
+            spots = fit_spots(lay, "wall" if t == "wall" else band(c), c["outer_mm"]["w"])
+            if not spots:
+                raise self._invalid(f"이 벽에 {josa(self._cab_label(c), '을를')} 놓을 빈 자리가 없어요. 다른 장을 옮기거나 줄여 주세요")
+            r["s_mm"] = spots[0]
+            cands[r["id"]] = spots
+        return cands
+
+    # 놓자마자 '불가'가 되는 까닭: 첫 자리로 제안하지 않는다
+    AUTO_HARD = frozenset({"overlaps_object", "overlaps_placement", "hits_wall", "outside_room", "door_blocked"})
+
+    def _auto_judge(self, room, p: dict, fr: dict, run: dict, cfgs: dict, cands: dict) -> None:
+        """제안한 자리에 놓아 보고, 스캔 가구·다른 제품·벽·다른 벽 문 열림에 걸리면 다음 후보로 옮긴다.
+        끝까지 다 걸리면 놓지 않고 까닭을 알려 준다 (놓자마자 '불가'인 장을 보여 주지 않는다)."""
+        if not cands:
+            return
+        by = {x["placement_id"]: x for x in p["scene_state"]["placements"]}
+        rows = {r["id"]: r for t in TIERS for r in run["rows"][t]}
+        for mid, spots in cands.items():
+            x, r = by.get(mid), rows.get(mid)
+            if x is None or r is None:
+                continue
+            c = cfgs[mid]
+            w, d = c["outer_mm"]["w"], c["outer_mm"]["d"]
+            try:
+                prod = self._item(x["sku"], x["size_m"])
+            except Exception:
+                continue
+            why = None
+            for s in spots[:400]:
+                xz = from_s(fr, s + w / 2, WALL_GAP_MM + d / 2)
+                res = self._judge(room, p, prod, Pose(tuple(xz), x["yaw_rad"], x.get("wall_id")), mid, base_m=x.get("base_m"))
+                hard = [q.get("code") for q in res.reasons if q.get("code") in self.AUTO_HARD]
+                if not hard:
+                    r["s_mm"], x["center_xz"] = s, xz
+                    break
+                why = why or hard[0]
+            else:
+                raise self._invalid(f"이 벽에는 {josa(self._cab_label(c), '을를')} 둘 자리가 없어요. {self.AUTO_WHY.get(why, '')}")
+
+    DOOR_CODES = frozenset({"blocks_door", "blocks_opening", "door_blocked"})
+
+    AUTO_WHY = {"overlaps_object": "스캔한 가구와 겹쳐요. '가구 치우기'로 치우거나 다른 벽을 골라 주세요",
+                "overlaps_placement": "놓아 둔 다른 가구·제품과 겹쳐요. 그 제품을 옮기거나 다른 벽을 골라 주세요",
+                "door_blocked": "어디에 두어도 문이 열리는 자리에 걸려요. 다른 벽을 골라 주세요",
+                "hits_wall": "맞은편 벽까지 깊이가 모자라요. 다른 벽을 골라 주세요",
+                "outside_room": "방 밖으로 나가요. 다른 벽을 골라 주세요"}
 
     def _fridge_checks(self, p: dict, fr: dict, wall: dict, lay: dict, cfgs: dict, things: list[dict]) -> list[dict]:
         """이 벽의 냉장고마다: 장 안이면 그 장 판정, 벽에 그냥 둔 것이면 옆 장·위 수납장·벽과의 공식 여유 (niche.check)."""
@@ -633,7 +680,13 @@ class RunMixin:
 
     def confirm_run(self, pid: str, spec: dict) -> dict:
         room, p = self.get_room(pid), self.get_project(pid)
+        before = {(r["id"], r.get("s_mm")) for run in self._runs(p) for t in TIERS for r in run["rows"][t]}
         rep = self._run_apply(room, p, spec, commit=True)
+        # 직접 조립하는 편집기: 문·통로 앞에는 새로 놓거나 옮겨 놓지 못한다 (예전에 저장한 장은 그대로 두고 문제로만 알린다)
+        moved = {m["id"] for m in rep["modules"] if (m["id"], m["s0"]) not in before}
+        door = spec.get("absolute") and next((i for i in rep["issues"] if i["id"] in moved and i["code"] in self.DOOR_CODES), None)
+        if door:
+            raise self._invalid(f"{door['label']}. 문·통로 앞에는 장을 놓을 수 없어요. 옆으로 옮겨 주세요")
         self._save_project(p)
         out = self._rebuild(pid)
         out["run"] = rep

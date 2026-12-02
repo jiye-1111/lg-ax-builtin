@@ -97,6 +97,17 @@ def to_s(fr: dict, xz) -> tuple[float, float]:
     return (dx * fr["r"][0] + dz * fr["r"][1]) * 1000, ((dx * fr["v"][0] + dz * fr["v"][1]) - fr["face"]) * 1000
 
 
+def josa(word: str, pair: str) -> str:
+    """받침에 맞는 조사: josa("팬트리", "을를") → "팬트리를" (web wallbuild.js와 같은 규칙)."""
+    ch = (word or "").strip()[-1:]
+    if ch.isdigit():
+        has = ch in "013678"
+    else:
+        c = ord(ch) if ch else 0
+        has = 0xAC00 <= c <= 0xD7A3 and (c - 0xAC00) % 28 > 0
+    return word + (pair[0] if has else pair[1])
+
+
 def from_s(fr: dict, s_mm: float, off_mm: float) -> list[float]:
     """(정면도 s mm, 벽 면에서 안쪽 mm) → 세계 (x, z) m."""
     a, b = s_mm / 1000, fr["face"] + off_mm / 1000
@@ -191,15 +202,15 @@ def layout(wall: dict, run: dict, cfgs: dict) -> dict:
 
     for m in modules:
         if m["s0"] < -0.5:
-            say("past_wall", "no", m, f"{name(m)}이 벽 왼쪽 끝을 {round(-m['s0']):,} mm 넘어요")
+            say("past_wall", "no", m, f"{josa(name(m), '이가')} 벽 왼쪽 끝을 {round(-m['s0']):,} mm 넘어요")
         if m["s1"] > Lmm + 0.5:
-            say("past_wall", "no", m, f"{name(m)}이 벽 오른쪽 끝을 {round(m['s1'] - Lmm):,} mm 넘어요")
+            say("past_wall", "no", m, f"{josa(name(m), '이가')} 벽 오른쪽 끝을 {round(m['s1'] - Lmm):,} mm 넘어요")
         y0, y1 = _yrange(m)
         for o in ops:
             if min(m["s1"], o["s1"]) - max(m["s0"], o["s0"]) <= 0.5 or min(y1, o["y1"]) - max(y0, o["y0"]) <= 0.5:
                 continue
             what = {"window": "창문을 가려요", "door": "문을 막아요"}.get(o["type"], "열린 통로를 막아요")
-            say("blocks_" + o["type"], "no", m, f"{name(m)}이 {what}", opening=o["id"])
+            say("blocks_" + o["type"], "no", m, f"{josa(name(m), '이가')} {what}", opening=o["id"])
         if m["cfg"].get("preset") == "bench":
             under = [o for o in ops if o["type"] == "window" and min(m["s1"], o["s1"]) - max(m["s0"], o["s0"]) > 0.5]
             if under and y1 <= under[0]["y0"]:
@@ -209,7 +220,7 @@ def layout(wall: dict, run: dict, cfgs: dict) -> dict:
         row = sorted((m for m in modules if m["tier"] == tier), key=lambda m: m["s0"])
         for a, b in zip(row, row[1:]):
             if b["s0"] < a["s1"] - 0.5:
-                say("row_overlap", "no", b, f"{name(b)}이 {name(a)}과 {round(a['s1'] - b['s0']):,} mm 겹쳐요", other=a["id"])
+                say("row_overlap", "no", b, f"{josa(name(b), '이가')} {josa(name(a), '과와')} {round(a['s1'] - b['s0']):,} mm 겹쳐요", other=a["id"])
     _fills(wall, modules, ops, say, name)
     # 상부 줄이 하부 줄의 키큰장·장과 겹치는지 (높이까지 봄)
     for a in modules:
@@ -220,7 +231,7 @@ def layout(wall: dict, run: dict, cfgs: dict) -> dict:
                 continue
             ay, by = _yrange(a), _yrange(b)
             if min(ay[1], by[1]) - max(ay[0], by[0]) > 0.5:
-                say("overlap", "no", a, f"{name(a)}이 아래 {name(b)}과 겹쳐요", other=b["id"])
+                say("overlap", "no", a, f"{josa(name(a), '이가')} 아래 {josa(name(b), '과와')} 겹쳐요", other=b["id"])
     # 줄 안 이웃끼리 앞선·상판선·다리선 (알리기만, 맞추기는 따로 누른다)
     base_row = [m for m in modules if m["tier"] == "base"]
     for a, b in zip(base_row, base_row[1:]):
@@ -228,9 +239,9 @@ def layout(wall: dict, run: dict, cfgs: dict) -> dict:
             continue
         ca, cb = a["cfg"], b["cfg"]
         if abs(ca["outer_mm"]["d"] - cb["outer_mm"]["d"]) > LINE_TOL_MM:
-            say("front_line", "info", b, f"{name(a)}과 {name(b)}의 앞선이 {abs(ca['outer_mm']['d'] - cb['outer_mm']['d']):,} mm 달라요")
+            say("front_line", "info", b, f"{josa(name(a), '과와')} {name(b)}의 앞선이 {abs(ca['outer_mm']['d'] - cb['outer_mm']['d']):,} mm 달라요")
         if "counter" in ca["parts"] and "counter" in cb["parts"] and abs(ca["outer_mm"]["h"] - cb["outer_mm"]["h"]) > LINE_TOL_MM:
-            say("counter_line", "info", b, f"{name(a)}과 {name(b)}의 상판 높이가 {abs(ca['outer_mm']['h'] - cb['outer_mm']['h']):,} mm 달라요")
+            say("counter_line", "info", b, f"{josa(name(a), '과와')} {name(b)}의 상판 높이가 {abs(ca['outer_mm']['h'] - cb['outer_mm']['h']):,} mm 달라요")
     # 마감판·틈막이판이 필요한 곳 (붙이지는 않고 알린다)
     for tier in TIERS:
         row = [m for m in modules if m["tier"] == tier]
@@ -301,7 +312,7 @@ def _fills(wall: dict, modules: list[dict], ops: list[dict], say, name) -> None:
         fill = cmm - top
         if fill < -0.5:
             m["fill_state"] = "above_ceiling"
-            say("above_ceiling", "no", m, f"{name(m)}이 천장보다 {round(-fill):,} mm 높아요")
+            say("above_ceiling", "no", m, f"{josa(name(m), '이가')} 천장보다 {round(-fill):,} mm 높아요")
             continue
         if any(min(m["s1"], o["s1"]) - max(m["s0"], o["s0"]) > 0.5 and o["y1"] > top + 0.5 for o in ops):
             m["fill_state"] = "blocked_opening"
@@ -313,8 +324,8 @@ def _fills(wall: dict, modules: list[dict], ops: list[dict], say, name) -> None:
             say("fill_tall", "info", m, f"{name(m)} 위 마감판이 {round(fill):,} mm예요. 장 높이를 키우는 편이 보기 좋아요")
 
 
-def first_fit(lay: dict, band_: str, w: float) -> float | None:
-    """새 모듈을 처음 보여 줄 자리: 그 높이 구간에서 비어 있고 문·통로(상부는 창도)를 피한 가장 왼쪽. 없으면 None (자리를 지어내지 않는다)."""
+def _gaps(lay: dict, band_: str) -> list[tuple[float, float]]:
+    """그 높이 구간에서 비어 있고 문·통로(상부는 창도)를 피한 빈 틈들 (왼쪽부터, mm)."""
     L = lay["length_mm"]
     tiers = ("base", "wall") if band_ == "tall" else ("wall",) if band_ == "wall" else ("base",)
     taken = []
@@ -329,12 +340,38 @@ def first_fit(lay: dict, band_: str, w: float) -> float | None:
             continue  # 하부장(상판 910)보다 높은 창 아래는 하부장을 둘 수 있다
         taken.append((o["s0"], o["s1"]))
     taken = sorted((max(0.0, a), min(L, b)) for a, b in taken if b - a > 0.5)
-    x = 0.0
+    out, x = [], 0.0
     for a, b in taken + [(L, L)]:
-        if a - x >= w - 0.5:
-            return round(x)
+        if a - x > 0.5:
+            out.append((x, a))
         x = max(x, b)
-    return None
+    return out
+
+
+def fit_spots(lay: dict, band_: str, w: float, step: float = 50) -> list[float]:
+    """새 모듈을 둘 수 있는 후보 자리 전부 (왼쪽부터). 빈 틈마다 왼쪽 끝부터 step씩, 그리고 틈 오른쪽 끝에 붙인 자리.
+    판정(스캔 가구·문 열림 등)은 서비스가 후보를 하나씩 놓아 보고 고른다."""
+    out = []
+    for a, b in _gaps(lay, band_):
+        if b - a < w - 0.5:
+            continue
+        s = a
+        while s + w <= b + 0.5:
+            out.append(round(s))
+            s += step
+        out.append(round(max(a, b - w)))
+    seen, res = set(), []
+    for s in sorted(out):
+        if s not in seen:
+            seen.add(s)
+            res.append(s)
+    return res
+
+
+def first_fit(lay: dict, band_: str, w: float) -> float | None:
+    """새 모듈을 처음 보여 줄 자리: 그 높이 구간에서 비어 있고 문·통로(상부는 창도)를 피한 가장 왼쪽. 없으면 None (자리를 지어내지 않는다)."""
+    spots = fit_spots(lay, band_, w)
+    return spots[0] if spots else None
 
 
 def align_counter(cfgs: list[dict]) -> tuple[list[dict], list[str]]:

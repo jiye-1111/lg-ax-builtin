@@ -1282,11 +1282,12 @@ export function makeViewer(el, handlers = {}) {
   };
   let wallPick = false; // 벽 철거: 벽을 눌러 고르는 중
   let wallHoverMode = false, hovered = null; // 맞춤가구 벽 고르기: 커서가 올라간 벽만 물들인다
-  // 벽 물들이기: 원래 재질을 두고 복제본에 붉은 빛을 넣는다. k = 0이면 원래대로
-  const wallGlow = (o, k) => {
+  // 벽 물들이기: 원래 재질을 두고 복제본에 빛을 넣는다. k = 0이면 원래대로.
+  // 철거는 붉게, 맞춤가구 벽 고르기는 경고로 보이지 않게 '놓을 수 있어요'와 같은 초록빛으로
+  const wallGlow = (o, k, hex = "#A50034") => {
     if (k && !o.userData.pickMat) {
       o.userData.pickMat = o.material;
-      o.material = [].concat(o.material).map((m) => { const c = m.clone(); c.emissive?.set("#A50034"); c.emissiveIntensity = k; return c; });
+      o.material = [].concat(o.material).map((m) => { const c = m.clone(); c.emissive?.set(hex); c.emissiveIntensity = k; return c; });
       if (o.material.length === 1) o.material = o.material[0];
     }
     if (!k && o.userData.pickMat) { [].concat(o.material).forEach((m) => m.dispose()); o.material = o.userData.pickMat; delete o.userData.pickMat; }
@@ -1295,7 +1296,7 @@ export function makeViewer(el, handlers = {}) {
     if (hovered === o) return;
     if (hovered) wallGlow(hovered, 0);
     hovered = o;
-    if (o) wallGlow(o, 0.22);
+    if (o) wallGlow(o, wallHoverMode ? 0.26 : 0.22, wallHoverMode ? "#4f8a5b" : undefined);
   };
   let look = null; // 둘러보기에서 마우스를 못 잠글 때(터치 등) 끌어서 둘러보기
   const onDown = (e) => {
