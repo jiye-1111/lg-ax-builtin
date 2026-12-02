@@ -1132,7 +1132,9 @@ export function makeViewer(el, handlers = {}) {
     setNdc(e);
     const targets = [];
     model?.traverse((o) => { if (o.isMesh && o.visible && !o.userData.shared && (o.userData?.kind === "object" || o.userData?.kind === "window")) targets.push(o); });
+    products.traverse((o) => { if (o.isMesh && o.visible && o.userData.placementId) targets.push(o); }); // 놓은 가구도 (치울 수 있는지는 화면이 정한다)
     const o = ray.intersectObjects(targets, false)[0]?.object;
+    if (o?.userData.placementId) return { type: "placement", id: o.userData.placementId };
     return o ? { type: o.userData.kind, id: o.name, top: [o.position.x, o.position.y + o.scale.y / 2, o.position.z] } : null;
   };
   // ---- 회전 고리 끌기 ----
@@ -1314,7 +1316,7 @@ export function makeViewer(el, handlers = {}) {
     if (ringAt(e)) { e.preventDefault(); startRing(e); return; }
     const hit = pick(e);
     down = { x: e.clientX, y: e.clientY, hit, p: floorPoint(e) };
-    if (e.ctrlKey || e.metaKey) return; // Ctrl(⌘)+클릭은 고르기에 더하기·빼기만 (잡거나 끌지 않는다)
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return; // Ctrl(⌘)·Shift+클릭은 고르기에 더하기·빼기만 (잡거나 끌지 않는다)
     if ((hit?.type === "placement" || hit?.type === "object") && handlers.canGrab?.(hit)) {
       // 고른 물건 위에서 누르고 끌면 잡혀서 따라온다 (잡아도 되는지는 canGrab이 정한다). 놓으면 그 자리에 내려놓는다
       e.preventDefault(); // 끄는 동안 화면 글자가 파랗게 잡히지 않게
@@ -1747,6 +1749,8 @@ export function makeViewer(el, handlers = {}) {
     /** 지금 보이는 판정 색 바닥 판 수 (점검용) */
     /** 끄는 동안 미리 보이는 칸 조각 수 (점검용) */
     carved: () => ({ pieces: carveG.children.length, hidden: carveHid.length }),
+    /** 점검용: 놓은 가구 모델의 부품 이름들 (파티션 살 개수 등) */
+    partNames: (id) => { const out = []; products.traverse((o) => { if (o.isMesh && o.name && o.userData.placementId === id) out.push(o.name); }); return out; },
     shownPlates() { let n = 0; products.traverse((o) => { if (o.userData.verdictPlate && o.visible) n += 1; }); return n; },
     /** 문이 열리는 모델인지, 지금 열려 있는지. 아니면 null */
     doorsOf(id) { return rigs.has(id) ? { open: rigOpen.has(id) } : null; },
