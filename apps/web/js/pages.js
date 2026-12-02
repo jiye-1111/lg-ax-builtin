@@ -11,6 +11,7 @@ const SAMPLE_HOMES = [
 ];
 const ICON_SCAN = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M12 7.5 16 9.8v4.4L12 16.5 8 14.2V9.8zM12 12v4.5M8 9.8l4 2.2 4-2.2"/></svg>`;
 const ICON_PLAN = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 11h7V4M11 15v5M15 11h5"/></svg>`;
+const ICON_HAUNI = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 14h.01M15 14h.01M9.5 17.5c1.5 1 3.5 1 5 0"/></svg>`;
 
 export async function selfScan() {
   $app.innerHTML = `
@@ -47,7 +48,11 @@ export async function selfScan() {
       </div>
     </section>
     <section class="recent" aria-labelledby="recentH">
-      <h2 id="recentH">최근에 만든 집</h2>
+      <div class="recent-head">
+        <h2 id="recentH">최근에 만든 집</h2>
+        <button class="hauni-start" id="hauniStart" type="button" hidden title="직접 놓지 않고 하우니와 가전·빌트인 주방을 골라요">${ICON_HAUNI}하우니로 시작</button>
+      </div>
+      <p class="pick-note" id="pickNote" hidden>하우니와 꾸밀 집을 골라 주세요 <button type="button" class="link" id="pickCancel">취소</button></p>
       <ul class="list" id="projects"><li class="muted">불러오는 중…</li></ul>
     </section>`;
 
@@ -135,12 +140,33 @@ export async function selfScan() {
   ]);
   const seen = new Set();
   const homes = [...local.filter(Boolean), ...mine.slice().reverse()].filter((p) => !seen.has(p.project_id) && seen.add(p.project_id)).slice(0, 8);
+  // 하우니로 시작: 카드마다 붙이지 않고 버튼 하나. 집이 하나면 바로 열고, 여럿이면 고르게 한다
+  const sec = box.closest(".recent"), hb = document.getElementById("hauniStart"), note = document.getElementById("pickNote");
+  const homeUrl = (p, hauni) => `#/c/${p.project_id}?t=${encodeURIComponent(p.share_token)}${hauni ? "&start=hauni" : ""}`;
+  const picking = (on) => { sec?.classList.toggle("picking", on); if (note) note.hidden = !on; if (hb) hb.setAttribute("aria-pressed", on); };
+  if (hb) hb.onclick = () => {
+    if (homes.length === 1) { location.hash = homeUrl(homes[0], true); return; }
+    picking(!sec.classList.contains("picking"));
+  };
+  document.getElementById("pickCancel")?.addEventListener("click", () => picking(false));
+  document.addEventListener("keydown", function esc(e) {
+    if (!box.isConnected) { document.removeEventListener("keydown", esc); return; }
+    if (e.key === "Escape" && sec?.classList.contains("picking")) picking(false);
+  });
+  box.addEventListener("click", (e) => {
+    const a = e.target.closest(".proj > a");
+    if (!a || !sec?.classList.contains("picking")) return;
+    e.preventDefault();
+    const p = homes.find((h) => h.project_id === a.dataset.pid);
+    if (p) location.hash = homeUrl(p, true);
+  });
   const render = () => {
+    if (hb) hb.hidden = !homes.length;
+    if (!homes.length) picking(false);
     box.innerHTML = homes.length ? homes.map((p) => `
-      <li class="proj"><a href="#/c/${esc(p.project_id)}?t=${esc(p.share_token)}">
+      <li class="proj"><a href="#/c/${esc(p.project_id)}?t=${esc(p.share_token)}" data-pid="${esc(p.project_id)}">
           <span class="sample-img">${homeThumb(p.project_id) ? `<img src="${homeThumb(p.project_id)}" alt="" draggable="false">` : ICON_SCAN}</span>
           <b>${esc(p.name || "우리 집")}</b></a>
-        <a class="proj-hauni" href="#/c/${esc(p.project_id)}?t=${esc(p.share_token)}&start=hauni" title="직접 놓지 않고 하우니와 가전·빌트인 주방을 골라요"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 14h.01M15 14h.01M9.5 17.5c1.5 1 3.5 1 5 0"/></svg>하우니로 시작</a>
         <button class="proj-del" data-del="${esc(p.project_id)}" aria-label="${esc(p.name || "우리 집")} 지우기" title="지우기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join("")
       : `<li class="muted">아직 없어요. 스캔 파일을 올리거나 샘플 집을 눌러 보세요.</li>`;
     box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = guard(async () => {

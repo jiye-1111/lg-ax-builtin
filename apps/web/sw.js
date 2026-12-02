@@ -1,5 +1,5 @@
 // 서비스 워커: 화면 파일과 three.js는 캐시에서 먼저, API는 항상 서버에서 받는다.
-const VERSION = "lgb-shell-v121"; // 인덕션 후드 후보·설치 판정, 벽면 맞춤가구 하나씩 놓기, 가구 밀착·그룹, 하우니로 주방 만들기
+const VERSION = "lgb-shell-v122"; // 최근에 만든 집: 하우니로 시작을 카드마다 두지 않고 버튼 하나로
 const SHELL = [
   "./", "./index.html", "./config.js", "./style.css", "./studio.css", "./app.js", "./manifest.webmanifest",
   "./js/core.js", "./js/viewer.js", "./js/room3d.js", "./js/plan.js", "./js/pages.js", "./js/remodel.js", "./js/install.js", "./js/finishes.js", "./js/account.js", "./js/options.js", "./js/filters.js", "./js/measure.js", "./js/guide.js", "./js/tour.js", "./js/combos.js", "./js/hauni.js", "./js/kitchenplan.js", "./js/snap.js", "./js/collide.js", "./js/gapnote.js", "./js/energy.js", "./js/surface.js", "./js/cabinet.js", "./js/cabinet3d.js", "./js/kitchen.js", "./js/wallrun.js", "./js/wallbuild.js", "./js/baycard.js", "./js/hoodcard.js", "./js/rigs/g646.js",
