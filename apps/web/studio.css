@@ -276,7 +276,7 @@
 .studio.app .lib-side { gap: 8px; }
 .studio.app .lib-head { align-items: center; gap: 6px; }
 .studio.app .lib-head h2 { font-size: 15px; }
-.studio.app:not(.lib-open) :is(#libCount, #sortBy, #q, #ask, #cats, #moreFilter, #lib) { display: none; }
+.studio.app:not(.lib-open) :is(#libCount, #sortBy, #q, #ask, #moreFilter, #lib) { display: none; }
 .studio.app:not(.lib-open) .lib:has(#sugg[hidden]) #lib { display: grid; max-height: 22dvh; }
 .studio.app .sugg { padding: 8px; }
 .studio.app .sugg ul { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; scroll-snap-type: x mandatory; }
