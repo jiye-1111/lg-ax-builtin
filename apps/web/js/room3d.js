@@ -5,6 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { finishTexture, tileMeters, BUMP, ROUGH } from "./finishes.js";
 import { partsOf, partColours, lookOf } from "./furncolors.js";
+import { rowXs } from "./repeat.js";
 
 const FURN_DIR = "models/furniture/";
 const PLANK_M = 2.4;          // 바닥 무늬 한 장이 덮는 길이 (m)
@@ -50,7 +51,27 @@ export function fitFurniture(tmpl, ref, size) {
     o.receiveShadow = true;
     o.userData.shared = true;
   });
+  repeatRows(g, ref.w, size.x);
   return g;
+}
+
+// 폭 방향으로 같은 간격으로 늘어선 부품(파티션 살 slat0, slat1 …): 늘리면 간격은 그대로 두고 개수를 늘린다
+const ROW = /^(slat)\d+$/;
+function repeatRows(g, refW, w) {
+  if (Math.abs(w - refW) < 1e-4) return;
+  const rows = new Map();
+  g.traverse((o) => { const m = o.isMesh && ROW.exec(o.name); if (m) rows.set(m[1], [...(rows.get(m[1]) || []), o]); });
+  for (const [, parts] of rows) {
+    const k = w / refW, sorted = parts.sort((a, b) => a.position.x - b.position.x);
+    const xs = rowXs(sorted.map((o) => o.position.x / k), refW, w); // rig가 비율로 옮긴 자리를 기준 자리로 되돌려 본다
+    const proto = sorted[0], parent = proto.parent;
+    sorted.slice(xs.length).forEach((o) => parent.remove(o));
+    xs.forEach((x, i) => {
+      let o = sorted[i];
+      if (!o) { o = proto.clone(); o.name = `${proto.name.replace(/\d+$/, "")}${i}`; parent.add(o); }
+      o.position.x = x;
+    });
+  }
 }
 
 // ---------- 가구 무늬: 나뭇결과 천 짜임 (작은 그림 두 장을 모든 가구가 같이 쓴다) ----------
