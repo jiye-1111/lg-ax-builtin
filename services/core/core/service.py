@@ -568,6 +568,10 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             plan = room_from_plan(read)
         except (PlanReadError, ValueError) as e:
             p["floorplan"] = {**fp, "applied": None, "place": None, "note": str(e)}
+            if self._back_to_scan(pid, p):  # 전에 맞춘 도면이 있었으면 그 벽선·문·창·길이를 스캔 그대로 되돌린다
+                self._save_project(p)
+                self._rebuild(pid)
+                return self.get_project(pid)
             return self._save_project(p)
         d = self.pdir(pid) / "plan"
         (d / "read.json").write_text(PlanRead.model_validate(read).model_dump_json(), encoding="utf-8")
@@ -760,18 +764,24 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
                        fit=share, auto=False)
         return self._apply_place(p, fp, room, plan, pl)
 
+    def _back_to_scan(self, pid: str, p: dict) -> bool:
+        """도면에 맞춘 벽 자리·문·창·길이를 스캔 그대로 되돌린다. 맞춘 적이 없으면 False"""
+        base = self.pdir(pid) / "plan" / "scan_room.json"
+        if not base.exists():
+            return False
+        room = self._from_base(self._scan_base(pid), self._load_room(pid))
+        base.unlink()
+        self._reestimate(room)
+        self._save_room(pid, room)
+        self._rejudge_all(self.get_room(pid), p)
+        return True
+
     def clear_floorplan(self, pid: str) -> dict:
         p = self.get_project(pid)
         fp = p.pop("floorplan", None)
         if fp:
             (self.root / fp["file"]).unlink(missing_ok=True)
-            base = self.pdir(pid) / "plan" / "scan_room.json"
-            if base.exists():  # 도면에 맞춘 벽 자리·문·창·길이를 스캔 그대로 되돌린다
-                room = self._from_base(self._scan_base(pid), self._load_room(pid))
-                base.unlink()
-                self._reestimate(room)
-                self._save_room(pid, room)
-                self._rejudge_all(self.get_room(pid), p)
+            if self._back_to_scan(pid, p):
                 self._save_project(p)
                 self._rebuild(pid)
                 return self.get_project(pid)

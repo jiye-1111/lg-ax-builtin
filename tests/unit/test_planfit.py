@@ -168,3 +168,19 @@ def test_far_away_scan_door_on_the_same_wall_is_a_different_door():
     out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
     assert changed == [] and len(added) == 1
     assert next(o for o in out if o.opening_id == "d1").offset_m == 3.8
+
+
+def test_plan_door_is_not_added_on_top_of_a_scan_window():
+    # 스캔이 베란다 문을 창으로 읽었는데 도면엔 문이 있으면, 그 자리에 문을 겹쳐 달지 않는다
+    scan_ops = [op("win1", "window", "w1", 1.0, 1.2, h=1.2, sill=0.9)]
+    plan_ops = [op("pd", "door", "p0", 1.2, 0.90)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
+    assert added == [] and out == scan_ops
+
+
+def test_glass_door_opening_counts_as_a_window():
+    # fit-rules.md: 베란다 유리문은 창과 같은 종류
+    scan_ops = [op("o1", "opening", "w1", 1.0, 1.2)]
+    plan_ops = [op("pw", "window", "p0", 1.2, 1.5, h=1.2, sill=0.9)]
+    out, changed, added = fit_openings(scan_box(), scan_ops, plan_box(), plan_ops, (0, 1, 0, 0))
+    assert changed == ["o1"] and added == []

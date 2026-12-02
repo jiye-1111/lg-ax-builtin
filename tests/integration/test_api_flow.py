@@ -288,6 +288,24 @@ def test_plan_moves_doors_and_adds_missing_windows_then_undoes(client):
     assert [(w["start"], w["end"]) for w in after["walls"]] == [(w["start"], w["end"]) for w in before["walls"]]
 
 
+def test_replacing_with_an_unreadable_plan_goes_back_to_the_scan(client):
+    # 맞춘 도면을 못 읽는 도면으로 바꾸면 예전 도면의 벽선·문·창이 3D에 남아 있으면 안 된다
+    from core.plan_read import PlanReadError
+    from worker.plan_room import PlanOpening
+    pid = _project(client)
+    before = client.get(f"/api/projects/{pid}/room").json()
+    _reader(client, _whole_plan(openings=[PlanOpening(type="window", wall=0, offset_mm=1100, width_mm=1500)]))
+    fp = client.post(f"/api/projects/{pid}/floorplan", files={"file": ("도면.png", PNG_1PX, "image/png")}).json()["floorplan"]
+    assert fp["applied"]["added"]
+    _reader(client, PlanReadError("도면을 읽지 못했어요"))
+    r = client.post(f"/api/projects/{pid}/floorplan", files={"file": ("다른 도면.png", PNG_1PX, "image/png")})
+    assert r.status_code == 201 and r.json()["floorplan"]["applied"] is None
+    after = client.get(f"/api/projects/{pid}/room").json()
+    assert after["openings"] == before["openings"]
+    assert [(w["start"], w["end"]) for w in after["walls"]] == [(w["start"], w["end"]) for w in before["walls"]]
+    assert all(not w["measured"] or w["measured"].get("by") != "floorplan" for w in after["walls"])
+
+
 def test_place_needs_a_plan(client):
     pid = _project(client)
     assert client.get(f"/api/projects/{pid}/floorplan/place").status_code == 404

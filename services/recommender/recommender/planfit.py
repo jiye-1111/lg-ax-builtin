@@ -167,7 +167,7 @@ def snap_shifts(scan_walls, plan_walls, rot_deg: float, scale: float, tx: float,
 
 OPENING_SNAP_M = 0.3   # 도면 문·창(중심선 위)이 스캔 벽 면에서 이 안이면 그 벽의 문·창 (두꺼운 바깥벽 반 + 여유)
 OPENING_MATCH_M = 0.3  # 스캔 문·창과 도면 문·창이 겹치거나 사이가 이 안쪽이어야 같은 것
-SAME_KIND = {"door": "door", "window": "window", "opening": "door"}
+SAME_KIND = {"door": "door", "window": "window", "opening": "window"}  # 베란다 유리문은 창 (fit-rules.md)
 
 
 def _plan_opening_line(o, plan_walls, place):
@@ -237,7 +237,9 @@ def fit_openings(walls, openings, plan_walls, plan_openings, place, add_missing:
             if new != match:
                 out[match.opening_id] = new
                 changed.append(match.opening_id)
-        elif add_missing:
+        elif add_missing and not any(
+                o.wall_id == w.wall_id and abs(o.offset_m + o.width_m / 2 - t) < (o.width_m + width) / 2 for o in out.values()):
+            # 다른 종류라도 이미 그 자리에 문·창이 있으면 겹쳐 달지 않는다 (스캔이 베란다 문을 창으로 읽은 경우 등)
             n = len(added) + 1
             oid = f"fp{'d' if po.type == 'door' else 'win'}{n}"
             out[oid] = po.model_copy(update={"opening_id": oid, "wall_id": w.wall_id, "offset_m": offset, "width_m": round(width, 4)})
