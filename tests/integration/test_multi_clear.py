@@ -104,3 +104,20 @@ def test_clear_furniture_removes_furniture_only_and_restores_exactly(c, pid):
 def test_clear_with_nothing_left_is_refused(c, pid):
     hide_scan(c, pid)
     assert c.post(f"/api/projects/{pid}/furniture/clear").status_code == 422
+
+
+def test_clear_keeps_the_cabinet_an_lg_appliance_sits_on(c, pid):
+    # 모두 치우기가 전자레인지 밑 아일랜드까지 치우면 가전이 바닥으로 떨어진다
+    import json as _json
+    cat = _json.loads((main.config.ROOT / "data/catalog/products.json").read_text(encoding="utf-8"))["products"]
+    micro = next(p["sku"] for p in cat if p["category"] == "microwave" and p.get("sale_status") == "ACTIVE")
+    hide_scan(c, pid)
+    isl = c.post(f"/api/projects/{pid}/auto-place", json={"sku": "decor:island"}).json()["placement"]
+    m = c.post(f"/api/projects/{pid}/placements", json={"sku": micro, "center_xz": isl["center_xz"], "yaw_rad": isl["yaw_rad"], "snap": False}).json()["placement"]
+    assert m["on"] == isl["placement_id"]
+    sofa = put(c, pid, -2.5, sku="decor:sofa", size=(2.0, 0.85, 0.9))
+    r = c.post(f"/api/projects/{pid}/furniture/clear")
+    assert r.status_code == 200, r.text
+    ids = {x["placement_id"] for x in ss(c, pid)["placements"]}
+    assert sofa not in ids and isl["placement_id"] in ids
+    assert pl(c, pid, m["placement_id"])["on"] == isl["placement_id"]
