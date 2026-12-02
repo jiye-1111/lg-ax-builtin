@@ -312,6 +312,7 @@ class MeasureIn(BaseModel):
     height_m: Optional[float] = None
     depth_m: Optional[float] = None
     by: str = "technician"
+    confirm: bool = False  # 스캔과 30% 넘게 다를 때 '이 벽이 맞다'고 한 번 더 누른 것
 
 
 class ZoneIn(BaseModel):
@@ -497,7 +498,7 @@ def get_room(pid: str, s: Service = S):
 
 @app.put("/api/projects/{pid}/walls/{wid}/measured")
 def set_measured(pid: str, wid: str, body: MeasureIn, s: Service = S):
-    return s.set_measurement(pid, wid, body.length_m, body.height_m, body.depth_m, body.by)
+    return s.set_measurement(pid, wid, body.length_m, body.height_m, body.depth_m, body.by, confirm=body.confirm)
 
 
 @app.delete("/api/projects/{pid}/walls/{wid}/measured")

@@ -178,7 +178,7 @@ export async function customer(pid) {
             <ul class="measured-list" id="measuredList"></ul>
           </section>
           <form class="measure-card" id="measureCard" aria-label="벽 길이 재기" hidden>
-            <p class="mc-ask" id="measureAsk">줄자로 잴 벽을 눌러 주세요. 벽 하나만 재도 집 전체 치수를 바로잡아요.</p>
+            <p class="mc-ask" id="measureAsk">줄자로 잴 벽을 눌러 주세요. 벽 하나만 재도 그 비율로 집 전체를 고쳐요.</p>
             <label for="measureMm">이 벽 바닥 쪽 길이</label>
             <div class="mc-row"><span class="mc-in"><input id="measureMm" inputmode="decimal" autocomplete="off"><i>mm</i></span>
               <button class="primary small" type="submit">맞추기</button>
@@ -2109,6 +2109,10 @@ export async function customer(pid) {
   // 벽 길이 재기: 벽을 누르면 발치에 줄자 선이 그어지고, 잰 길이를 넣으면 그 벽을 기준으로 집 전체 치수를 바로잡는다
   const measureCard = document.getElementById("measureCard"), measureMm = document.getElementById("measureMm");
   const MEASURE_HINT = "줄자로 잴 벽을 3D에서 누르세요 · Esc 취소";
+  // 도면이 붙어 있으면 재기 전에 도면 치수로 먼저 맞춰 보라고 권한다 (줄자 없이 집 전체가 맞춰진다)
+  const MEASURE_ASK = () => project.floorplan?.place && project.scan?.source !== "floorplan_image"
+    ? "도면이 붙어 있어요. '도면 맞추기'로 도면 치수에 먼저 맞추면 재지 않아도 돼요. 그래도 재면 그 비율로 집 전체를 고쳐요."
+    : "줄자로 잴 벽을 눌러 주세요. 벽 하나만 재도 그 비율로 집 전체를 고쳐요. 더 재면 평균을 써요.";
   const tapedBy = (w) => w.measured?.length_m != null && (w.measured.by === "customer" || w.measured.by === "technician");
   const measureBtn = document.getElementById("measureBtn");
   const setMeasuring = (on) => {
@@ -2128,13 +2132,17 @@ export async function customer(pid) {
       if (walking) setWalking(false);
       if (studio.dataset.view === "plan") setView("3d");
       selPl = null; selObj = null; armed = null; ghost(null); renderInspector(); showExtra(false); setHint(MEASURE_HINT);
+      document.getElementById("measureAsk").textContent = MEASURE_ASK();
     } else setHint();
   };
+  let measureAsked = null; // 30% 넘게 달라 한 번 물어본 '벽:길이'
   measureWall = (wid) => {
     const w = room.walls.find((q) => q.wall_id === wid);
     if (!w) return;
     measuring.wall = wid;
     viewer.setTape(w);
+    measureAsked = null; measureCard.querySelector("button[type=submit]").textContent = "맞추기"; measureCard.classList.remove("asking");
+    document.getElementById("measureAsk").textContent = MEASURE_ASK();
     measureMm.value = tapedBy(w) ? fmtMm(w.measured.length_m) : "";
     measureMm.placeholder = `${room.source === "floorplan_image" ? "도면" : "스캔"} ${fmtMm(w.scanned.length_m)}`;
     document.getElementById("measureClear").hidden = !tapedBy(w);
@@ -2157,11 +2165,26 @@ export async function customer(pid) {
     if (!w) return;
     const length_m = readLength(measureMm.value, w.scanned.length_m);
     if (length_m == null) { toast("잰 길이를 숫자로 넣어 주세요", true); measureMm.focus(); return; }
-    await put(`/api/projects/${pid}/walls/${w.wall_id}/measured`, { length_m, by: "customer" });
+    const key = `${w.wall_id}:${length_m}`, go = measureCard.querySelector("button[type=submit]");
+    try {
+      await put(`/api/projects/${pid}/walls/${w.wall_id}/measured`, { length_m, by: "customer", confirm: measureAsked === key });
+    } catch (e) {
+      if (e.status !== 409) throw e;
+      // 스캔과 30% 넘게 다르면 벽을 제대로 골랐는지 한 번만 묻는다. 같은 값으로 한 번 더 누르면 그대로 고친다
+      measureAsked = key;
+      document.getElementById("measureAsk").textContent = e.message;
+      measureCard.classList.add("asking");
+      go.textContent = "이 벽이 맞아요";
+      measureMm.focus();
+      return;
+    }
+    measureAsked = null; go.textContent = "맞추기"; measureCard.classList.remove("asking");
     setMeasuring(false);
     await refresh(true);
-    toast(room.walls.some((q) => q.measured?.by === "reference") ? "잰 벽에 맞춰 집 전체 치수를 바로잡았어요"
-      : `이 벽 길이만 고쳤어요. ${room.source === "floorplan_image" ? "도면" : "스캔"}과 차이가 커서 다른 벽에는 쓰지 않았어요`);
+    const k = project.scene_state.house_scale || 1;
+    toast(Math.abs(k - 1) >= 0.0005 ? `잰 벽에 맞춰 집 전체를 ${Math.abs(Math.round((k - 1) * 1000) / 10)}% ${k > 1 ? "늘렸어요" : "줄였어요"}`
+      : room.walls.some((q) => q.measured?.by === "reference") ? "잰 벽에 맞춰 집 전체 치수를 바로잡았어요"
+      : "이 벽 길이만 고쳤어요. 다른 잰 벽들과 차이가 커서 집 전체 비율에는 쓰지 않았어요");
   });
   measureCard.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); setMeasuring(false); } });
   document.getElementById("measureCancel").onclick = () => setMeasuring(false);

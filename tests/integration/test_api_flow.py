@@ -321,12 +321,14 @@ def test_reference_keeps_other_measured_values_of_a_wall(client):
     assert w2["height_m"] == 2.35 and w2["length_m"] is None
 
 
-def test_measurement_far_from_the_scan_is_refused(client):
+def test_measurement_far_from_the_scan_asks_first_and_3x_is_refused(client):
+    # 30% 넘게 다르면 벽을 제대로 골랐는지 한 번 묻고(409), 세 배 넘게 다르면 받지 않는다
     pid = _project(client)
     scan = _walls(client, pid)["w1"]["scanned"]["length_m"]
     r = client.put(f"/api/projects/{pid}/walls/w1/measured", json={"length_m": round(scan * 1.5, 3), "by": "customer"})
-    assert r.status_code == 422
-    assert "다시" in r.json()["detail"]
+    assert r.status_code == 409 and "50%" in r.json()["detail"]
+    r = client.put(f"/api/projects/{pid}/walls/w1/measured", json={"length_m": round(scan * 3.5, 3), "by": "customer", "confirm": True})
+    assert r.status_code == 422 and "다시" in r.json()["detail"]
 
 
 def test_plan_home_is_corrected_from_one_measured_wall(client):
@@ -344,4 +346,4 @@ def test_plan_home_is_corrected_from_one_measured_wall(client):
     assert short["measured"]["length_m"] == pytest.approx(short["scanned"]["length_m"] * 1.12, rel=0.01)
     # 도면 집도 말이 안 되게 다른 값은 받지 않는다
     assert client.put(f"/api/projects/{pid}/walls/{long['wall_id']}/measured",
-                      json={"length_m": round(long["scanned"]["length_m"] * 3, 3), "by": "customer"}).status_code == 422
+                      json={"length_m": round(long["scanned"]["length_m"] * 3.5, 3), "by": "customer", "confirm": True}).status_code == 422

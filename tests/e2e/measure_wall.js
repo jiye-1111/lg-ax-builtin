@@ -56,7 +56,7 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__said.length > 0, null, { timeout: 60000, polling: 100 }).catch(() => {});
   const said = await page.evaluate(() => window.__said);
-  const told = said.some((t) => t.includes("집 전체 치수"));
+  const told = said.some((t) => t.includes("집 전체"));
   await shot("3-done.png");
   const walls = (await get(`/api/projects/${pid}/room`)).walls;
   const taped = walls.filter((w) => w.measured?.by === "customer");
@@ -77,6 +77,24 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.click("#measureClear");
   await page.waitForTimeout(2000);
   check("지우면 모두 스캔값으로", (await get(`/api/projects/${pid}/room`)).walls.every((w) => !w.measured));
+
+  // 지예: 스캔 1 m가 실제 1.7 m처럼 크게 달라도 그 비율로 집 전체를 고친다. 30% 넘으면 카드 안에서 한 번만 묻는다
+  const before = (await get(`/api/projects/${pid}/room`)).walls;
+  const span = (ws) => { const xs = ws.flatMap((w) => [w.start[0], w.end[0]]); return Math.max(...xs) - Math.min(...xs); };
+  await page.click("#measureBtn");
+  await page.mouse.click(mx, my);
+  await page.waitForTimeout(400);
+  await page.fill("#measureMm", String(Math.round(Math.round(tw.scanned.length_m * 1000) * 1.5)));
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#measureCard.asking", { timeout: 10000 }).catch(() => {});
+  const ask = await page.isVisible("#measureAsk") ? await page.textContent("#measureAsk") : "";
+  check("30% 넘게 다르면 카드 안에서 한 번 묻는다", /%/.test(ask) && (await page.textContent("#measureCard button[type=submit]")) === "이 벽이 맞아요", ask);
+  await shot("5-ask.png");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.getElementById("measureCard").hidden, null, { timeout: 30000 }).catch(() => {});
+  const after = (await get(`/api/projects/${pid}/room`)).walls;
+  check("한 번 더 누르면 집 전체가 그 비율로 커진다", Math.abs(span(after) / span(before) - 1.5) < 0.02, `${span(before).toFixed(3)} → ${span(after).toFixed(3)}`);
+  await shot("6-scaled.png");
 
   // Esc로 그만두기
   await page.click("#measureBtn");

@@ -1,26 +1,15 @@
-"""기준 벽: 줄자로 잰 벽 길이로 나머지 벽의 스캔 길이를 바로잡는다. 순수 계산.
+"""기준 벽: 줄자로 잰 벽 길이로 집 전체 배율을 구한다. 순수 계산.
 
-라이다 스캔 오차는 길이에 비례하는 부분(길수록 더 틀린다)과 벽마다 따로 생기는 부분으로 나뉜다.
-잰 벽에서 비례하는 부분(배율)을 구해 다른 벽에 곱한다. 짧은 벽의 차이는 벽마다 따로 생긴 오차일 수 있어서
-벽이 짧을수록 배율을 덜 믿는다. 규칙은 docs/specs/fit-rules.md '기준 벽'과 같아야 한다.
+폰 라이다는 집 전체를 같은 비율로 크게·작게 잡는 일이 많다. 벽 하나를 재면 잰 길이 ÷ 스캔 길이를
+집 전체 배율로 쓴다(스캔 1 m → 실제 1.7 m면 1.7배). 여러 벽을 재면 길이로 무게를 둔 평균.
+규칙은 docs/specs/fit-rules.md '기준 벽'과 같아야 한다.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 
-SCALE_SD = 0.012       # 길이에 비례하는 오차 (1σ, 길이의 1.2%)
-WALL_SD_M = 0.01       # 벽마다 따로 생기는 오차 (1σ)
-TRUST_M = 0.06         # 스캔과 이만큼(또는 TRUST_RATIO) 넘게 다르면 배율에는 쓰지 않는다
-TRUST_RATIO = 0.03
-OFF_M = 0.5            # 이만큼(또는 OFF_RATIO) 넘게 다르면 벽을 잘못 골랐거나 잘못 넣은 것
-OFF_RATIO = 0.2
 
-# 도면으로 만든 집: AI가 그림에서 읽은 길이라 집 전체 배율이 크게 틀릴 수 있다 (치수가 없으면 방문 폭 90 cm로 어림)
-PLAN_SCALE_SD = 0.15
-PLAN_WALL_SD_M = 0.03
-PLAN_TRUST_RATIO = 0.05   # 배율을 뺀 뒤에도 이만큼 넘게 다르면 그 벽만 도면에서 잘못 읽힌 것
-PLAN_OFF_RATIO = 0.6
 TWIN_M = 0.03          # 스캔 길이가 이 안쪽으로 같고 마주 보면 같은 길이의 맞은편 벽
 TWIN_DEG = 3.0
 MEASURED_BY = ("technician", "customer")
@@ -55,43 +44,44 @@ def _facing(a, b) -> bool:
     return apart > 0.05 and min(ts[1], la) - max(ts[0], 0.0) > 0.5 * min(la, lb)
 
 
-def off_limit(scan_m: float, plan: bool = False) -> float:
-    """잰 길이가 스캔(또는 도면) 길이와 이만큼 넘게 다르면 받지 않는다 (m)"""
-    return PLAN_OFF_RATIO * scan_m if plan else max(OFF_M, OFF_RATIO * scan_m)
+CONFIRM_RATIO = 0.30   # 스캔과 이만큼 넘게 다르면 벽을 제대로 골랐는지 한 번 묻는다
+REFUSE_RATIO = 3.0     # 세 배 넘게(또는 1/3 아래로) 다르면 받지 않는다
+OUTLIER_RATIO = 0.05   # 잰 벽이 둘 이상일 때 배율 가운데값에서 이만큼 넘게 벗어난 벽은 그 벽만 고친다
 
 
-def _scale(refs, scale_sd: float, wall_sd: float) -> float:
-    num = sum(w.scanned.length_m * (w.measured.length_m - w.scanned.length_m) for w in refs)
-    den = sum(w.scanned.length_m ** 2 for w in refs) + (wall_sd / scale_sd) ** 2
-    return 1.0 + num / den
+def needs_confirm(scan_m: float, measured_m: float) -> bool:
+    return round(abs(measured_m / scan_m - 1), 6) > CONFIRM_RATIO
 
 
-def _plan_refs(measured):
-    """도면 집: 잰 벽들의 배율 가운데값에서 크게 벗어난 벽만 뺀다 (배율 자체가 크게 틀릴 수 있어서)"""
+def refused(scan_m: float, measured_m: float) -> bool:
+    r = measured_m / scan_m
+    return r > REFUSE_RATIO or r < 1 / REFUSE_RATIO
+
+
+def _refs(measured):
+    """배율 가운데값에서 크게 벗어난 벽은 뺀다 (그 벽만 스캔이 잘못 잡았다)"""
+    if len(measured) < 2:
+        return list(measured)
     ratios = sorted(w.measured.length_m / w.scanned.length_m for w in measured)
-    mid = ratios[len(ratios) // 2] if len(ratios) % 2 else ratios[len(ratios) // 2 - 1]
-    return [w for w in measured if abs(w.measured.length_m / w.scanned.length_m - mid) <= PLAN_TRUST_RATIO * mid]
+    mid = ratios[(len(ratios) - 1) // 2]
+    return [w for w in measured if abs(w.measured.length_m / w.scanned.length_m - mid) <= OUTLIER_RATIO * mid]
 
 
 def estimate(walls, plan: bool = False) -> Estimate:
-    """plan=True: 도면으로 만든 집 (배율 오차가 크고, 벽마다 오차도 크다)"""
+    """plan은 예전 호출과 맞추려고 받는다: 도면 집도 같은 비율을 쓴다"""
     out = Estimate()
     measured = [w for w in walls if is_measured(w)]
-    if plan:
-        refs = _plan_refs(measured) if measured else []
-    else:
-        refs = [w for w in measured
-                if abs(w.measured.length_m - w.scanned.length_m) <= max(TRUST_M, TRUST_RATIO * w.scanned.length_m)]
+    refs = _refs(measured)
     out.used = [w.wall_id for w in refs]
     out.skipped = [w.wall_id for w in measured if w.wall_id not in out.used]
     if not refs:
         return out
-    out.scale = _scale(refs, PLAN_SCALE_SD, PLAN_WALL_SD_M) if plan else _scale(refs, SCALE_SD, WALL_SD_M)
+    out.scale = round(sum(w.measured.length_m for w in refs) / sum(w.scanned.length_m for w in refs), 5)
     for w in walls:
         m = w.measured
         if m is not None and m.length_m is not None and m.by != ESTIMATED_BY:
             continue  # 잰 벽, 도면으로 맞춘 벽은 그대로
         L = w.scanned.length_m
-        twin = next((r for r in refs if abs(r.scanned.length_m - L) <= TWIN_M * (3 if plan else 1) and _facing(r, w)), None)
+        twin = next((r for r in refs if abs(r.scanned.length_m - L) <= TWIN_M and _facing(r, w)), None)
         out.lengths[w.wall_id] = round(twin.measured.length_m if twin else L * out.scale, 3)
     return out

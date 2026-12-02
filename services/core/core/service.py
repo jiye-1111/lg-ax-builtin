@@ -33,7 +33,7 @@ from recommender.variants import families, shape_key
 from . import config
 from .ai_products import chat_message, interpret_products
 from .ai_style import interpret_style
-from .accounts import Accounts, Forbidden, is_approved_tech
+from .accounts import Accounts, Conflict, Forbidden, is_approved_tech
 from .decor import MAX_MM as MAX_DECOR_MM, TOP_COLOUR_SKUS, cab_kind, decor_product, is_decor, is_flat
 from recommender.cabinet import KINDS as CAB_KINDS
 from .models import MeasuredDims, Product, Room, Zone
@@ -486,8 +486,57 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
                 rest = m.model_copy(update={"length_m": None, "by": None, "at": None})
                 w.measured = rest if (rest.height_m is not None or rest.depth_m is not None) else None
 
+    def _rescale_house(self, p: dict, room: Room) -> bool:
+        """잰 벽에서 구한 배율이 바뀌었으면 3D 집 전체(벽·문·창·스캔 가구·영역·놓은 제품 자리)를 그 비율로 다시 맞춘다.
+
+        높이는 그대로. 놓은 LG 제품은 크기 그대로 자리만 옮긴다. 늘 지난 배율에서 새 배율로 한 번에 옮겨서
+        잰 값을 지우면(배율 1) 처음 모양으로 돌아간다. 바뀌었으면 True."""
+        ss = p["scene_state"]
+        k_old = ss.get("house_scale") or 1.0
+        k_new = reference.estimate(room.walls, plan=room.source == "floorplan_image").scale
+        if abs(k_new - k_old) < 1e-6:
+            return False
+        f = k_new / k_old
+        if not ss.get("house_scale_origin"):  # 집 가운데를 기준으로 늘리고 줄인다
+            xs = [q[0] for w in room.walls for q in (w.start, w.end)] or [0.0]
+            zs = [q[1] for w in room.walls for q in (w.start, w.end)] or [0.0]
+            ss["house_scale_origin"] = [round((min(xs) + max(xs)) / 2, 4), round((min(zs) + max(zs)) / 2, 4)]
+        ox, oz = ss["house_scale_origin"]
+        sc = lambda x, z: (round(ox + (x - ox) * f, 4), round(oz + (z - oz) * f, 4))  # noqa: E731
+        for w in room.walls:
+            w.start, w.end = sc(*w.start), sc(*w.end)
+        for o in room.openings:
+            o.offset_m, o.width_m = round(o.offset_m * f, 4), round(o.width_m * f, 4)
+        for ob in room.objects:
+            x, z = sc(ob.position[0], ob.position[2])
+            ob.position = (x, ob.position[1], z)
+            ob.bbox_m = ob.bbox_m.model_copy(update={"w": round(ob.bbox_m.w * f, 4), "d": round(ob.bbox_m.d * f, 4)})
+        for x in ss.get("placements") or []:
+            x["center_xz"] = list(sc(*x["center_xz"]))
+        for q in (ss.get("object_poses") or {}).values():
+            q["center_xz"] = list(sc(*q["center_xz"]))
+        for z in self.list_zones(p["project_id"]):
+            z["polygon_m"] = [list(sc(*pt)) for pt in z["polygon_m"]]
+            self.db.put("zone", z["zone_id"], z, parent=p["project_id"])
+        if abs(k_new - 1.0) < 1e-6:
+            ss.pop("house_scale", None)
+            ss.pop("house_scale_origin", None)
+        else:
+            ss["house_scale"] = k_new
+        return True
+
+    def _after_measure(self, pid: str, p: dict, room: Room) -> None:
+        self._reestimate(room)
+        moved = self._rescale_house(p, room)
+        self._save_room(pid, room)
+        if moved:
+            self._rejudge_all(self.get_room(pid), p)
+        self._save_project(p)
+        if moved and p.get("scene"):
+            self._rebuild(pid)
+
     def set_measurement(self, pid: str, wall_id: str, length_m: float | None = None, height_m: float | None = None,
-                        depth_m: float | None = None, by: str = "technician") -> dict:
+                        depth_m: float | None = None, by: str = "technician", confirm: bool = False) -> dict:
         p = self.get_project(pid)
         if by not in ("technician", "customer"):
             raise Invalid("by는 technician 또는 customer")
@@ -502,9 +551,12 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         old = w.measured or MeasuredDims()
         if length_m is not None:
             scan = w.scanned.length_m
-            plan = room.source == "floorplan_image"
-            if abs(length_m - scan) > reference.off_limit(scan, plan=plan):
-                raise Invalid(f"{'도면에서 읽은' if plan else '스캔한'} 길이와 너무 달라요. 고른 벽과 넣은 값을 다시 확인해 주세요")
+            src = "도면에서 읽은" if room.source == "floorplan_image" else "스캔한"
+            if reference.refused(scan, length_m):
+                raise Invalid(f"{src} 길이와 세 배 넘게 달라요. 고른 벽과 넣은 값을 다시 확인해 주세요")
+            if reference.needs_confirm(scan, length_m) and not confirm:
+                pct = round(abs(length_m / scan - 1) * 100)
+                raise Conflict(f"{src} 길이({scan * 1000:,.0f} mm)와 {pct}% 달라요. 이 벽이 맞으면 한 번 더 저장해 주세요. 집 전체를 이 비율로 고쳐요")
         elif old.by in ("floorplan", reference.ESTIMATED_BY):
             # 높이·깊이만 잰 벽: 길이는 여전히 도면·기준 벽에서 온 값이다
             w.measured = old.model_copy(update={"height_m": height_m if height_m is not None else old.height_m,
@@ -518,9 +570,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             depth_m=depth_m if depth_m is not None else old.depth_m,
             by=by, at=now(),
         )
-        self._reestimate(room)
-        self._save_room(pid, room)
-        self._save_project(p)
+        self._after_measure(pid, p, room)
         return w.model_dump()
 
     # ---- 도면 (선택) ----
@@ -641,7 +691,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             w = room.wall(wall_id)
             if w.measured and w.measured.length_m is not None and w.measured.by not in ("floorplan", reference.ESTIMATED_BY):
                 continue
-            if abs(length - w.scanned.length_m) > reference.off_limit(w.scanned.length_m):
+            if abs(length - w.scanned.length_m) > max(0.5, 0.2 * w.scanned.length_m):  # 50 cm(또는 20%) 넘게 다르면 다른 벽
                 continue
             old = w.measured or MeasuredDims()
             w.measured = MeasuredDims(length_m=length, height_m=old.height_m, depth_m=old.depth_m, by="floorplan", at=now())
@@ -713,9 +763,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         room = self._load_room(pid)
         w = room.wall(wall_id)
         w.measured = None
-        self._reestimate(room)
-        self._save_room(pid, room)
-        self._save_project(self.get_project(pid))
+        self._after_measure(pid, self.get_project(pid), room)
         return w.model_dump()
 
     # ---- F5 영역 ----

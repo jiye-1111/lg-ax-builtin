@@ -168,6 +168,7 @@
 .measure-card.at-wall { transform: none; padding: 12px 40px 14px 14px; }
 .measure-card .mc-ask { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .measure-card.at-wall .mc-ask, .measure-card:not(.at-wall) :is(label, .mc-row) { display: none; }
+.measure-card.at-wall.asking .mc-ask { display: block; margin-bottom: 8px; font-weight: 500; color: var(--lg); } /* 스캔과 30% 넘게 달라 한 번 묻는 말 */
 .measure-card label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .measure-card .mc-row { display: flex; align-items: center; gap: 6px; }
 .measure-card .mc-x { position: absolute; right: 8px; top: 7px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--graphite); box-shadow: none; }

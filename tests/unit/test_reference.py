@@ -1,8 +1,11 @@
-"""잰 벽 하나를 기준으로 나머지 벽 길이를 바로잡는 계산 (docs/specs/fit-rules.md '기준 벽')."""
+"""잰 벽을 기준으로 집 전체 배율을 구한다 (docs/specs/fit-rules.md '기준 벽').
+
+지예(2026-12-02): 스캔 1 m인 벽을 재 보니 1.7 m면, 그 비율(1.7)로 집 전체를 바로잡는다. 여러 벽을 재면 평균.
+"""
 import pytest
 
 from core.models import MeasuredDims, ScannedDims, Wall
-from recommender.reference import estimate
+from recommender.reference import estimate, needs_confirm, refused
 
 
 def wall(wid, start, end, measured=None, by="customer", scan=None):
@@ -23,40 +26,36 @@ def test_nothing_measured_gives_nothing():
     assert e.lengths == {} and e.used == [] and e.scale == 1.0
 
 
-def test_long_wall_sets_the_scale_for_other_walls():
-    # 5 m 벽이 실제로는 5.05 m (1% 길다) → 4 m 벽도 거의 1% 늘어난다
+def test_one_wall_sets_the_ratio_for_the_whole_house():
     e = estimate(rect(w1=5.05))
-    assert e.used == ["w1"]
-    assert e.scale == pytest.approx(1.0097, abs=3e-4)
-    assert e.lengths["w2"] == pytest.approx(4.0 * e.scale, abs=1e-3)
+    assert e.used == ["w1"] and e.scale == pytest.approx(1.01)
+    assert e.lengths["w2"] == pytest.approx(4.04, abs=1e-3)
     assert "w1" not in e.lengths  # 잰 벽은 잰 값 그대로
+
+
+def test_big_difference_still_scales_everything():
+    # 스캔 1 m → 실제 1.7 m: 그 비율 그대로
+    walls = [wall("a", (0, 0), (1, 0), measured=1.7), wall("b", (1, 0), (1, 3))]
+    e = estimate(walls)
+    assert e.scale == pytest.approx(1.7) and e.lengths["b"] == pytest.approx(5.1)
+
+
+def test_more_measured_walls_are_averaged_by_length():
+    e = estimate(rect(w1=5.05, w2=4.08))
+    assert set(e.used) == {"w1", "w2"}
+    assert e.scale == pytest.approx((5.05 + 4.08) / 9, abs=1e-4)
+
+
+def test_one_wall_far_off_from_the_rest_fixes_only_that_wall():
+    # 세 벽 중 하나만 크게 다르면 그 벽을 스캔이 잘못 잡은 것: 배율에는 쓰지 않는다
+    e = estimate(rect(w1=5.05, w2=4.04, w3=5.6))
+    assert e.skipped == ["w3"] and set(e.used) == {"w1", "w2"}
+    assert e.scale == pytest.approx(1.01, abs=1e-4)
 
 
 def test_opposite_wall_takes_the_measured_length():
     e = estimate(rect(w1=5.05))
     assert e.lengths["w3"] == pytest.approx(5.05)
-
-
-def test_short_wall_moves_the_scale_only_a_little():
-    # 0.8 m 벽에서 1 cm 차이는 스캔 잡음일 수 있다: 10 m 벽을 12 cm나 늘리면 안 된다
-    walls = [wall("a", (0, 0), (0.8, 0), measured=0.81), wall("b", (0.8, 0), (0.8, 10))]
-    e = estimate(walls)
-    assert 1.0 < e.scale < 1.007
-    assert e.lengths["b"] < 10.07
-
-
-def test_more_measured_walls_agreeing_pull_the_scale_closer():
-    one = estimate(rect(w1=5.05))
-    two = estimate(rect(w1=5.05, w2=4.04))
-    assert one.scale < two.scale <= 1.01
-    assert set(two.used) == {"w1", "w2"}
-
-
-def test_far_off_measurement_fixes_only_that_wall():
-    # 스캔 5 m인데 5.4 m로 쟀다: 스캔이 벽을 덜 잡은 것이지 배율 문제가 아니다
-    e = estimate(rect(w1=5.4))
-    assert e.used == [] and e.skipped == ["w1"]
-    assert e.lengths == {} and e.scale == 1.0
 
 
 def test_floorplan_and_old_estimates_are_not_measurements():
@@ -74,31 +73,12 @@ def test_floorplan_wall_keeps_its_plan_length():
     assert "w2" not in e.lengths and "w4" in e.lengths
 
 
-def test_unlike_wall_is_not_treated_as_opposite():
-    # 길이가 같아도 직각으로 선 벽은 맞은편 벽이 아니다
-    walls = [wall("a", (0, 0), (4, 0), measured=4.04), wall("b", (4, 0), (4, 4))]
-    e = estimate(walls)
-    assert e.lengths["b"] == pytest.approx(4.0 * e.scale, abs=1e-3)
-    assert e.lengths["b"] < 4.04
-
-
-# ---- 도면으로 만든 집: 집 전체 배율이 크게 틀릴 수 있다 (치수가 없으면 방문 폭 90 cm로 어림) ----
-
-def test_plan_home_takes_the_scale_from_one_wall_almost_fully():
-    # 도면 어림으로 5 m였던 벽이 실제로 5.6 m (12% 길다): 스캔이면 그 벽만 고치지만 도면 집은 전체가 커져야 한다
+def test_plan_home_uses_the_same_ratio():
     e = estimate(rect(w1=5.6), plan=True)
-    assert e.used == ["w1"]
-    assert e.scale == pytest.approx(1.12, abs=0.002)
-    assert e.lengths["w2"] == pytest.approx(4.0 * e.scale, abs=1e-3)
+    assert e.scale == pytest.approx(1.12) and e.lengths["w2"] == pytest.approx(4.48, abs=1e-3)
 
 
-def test_plan_home_still_skips_a_wall_far_off_from_the_rest():
-    # 두 벽을 쟀는데 하나만 크게 다르면 그 벽이 도면에서 잘못 읽힌 것
-    e = estimate(rect(w1=5.6, w2=6.0), plan=True)
-    assert e.skipped == ["w2"] and e.used == ["w1"]
-
-
-def test_plan_home_refuses_nothing_reasonable():
-    from recommender.reference import off_limit
-    assert off_limit(5.0, plan=True) > 5.0 * 0.4
-    assert off_limit(5.0, plan=False) == pytest.approx(1.0)
+def test_more_than_30_percent_asks_once_and_3x_is_refused():
+    assert not needs_confirm(5.0, 5.05) and not needs_confirm(1.0, 1.3)
+    assert needs_confirm(1.0, 1.7) and needs_confirm(1.0, 0.6)
+    assert refused(1.0, 3.5) and refused(1.0, 0.3) and not refused(1.0, 1.7)
