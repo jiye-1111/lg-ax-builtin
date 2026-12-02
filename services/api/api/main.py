@@ -1007,6 +1007,30 @@ def move_group(pid: str, gid: str, body: GroupMoveIn, s: Service = S):
     return s.move_group(pid, gid, body.delta_xz, body.check == "end")
 
 
+class MoveManyIn(GroupMoveIn):
+    ids: list[str] = Field(min_length=1, max_length=40, description="같이 옮길 놓은 가구 placement_id (Ctrl·Shift로 고른 것)")
+
+
+@app.post("/api/projects/{pid}/move-many")
+def move_many(pid: str, body: MoveManyIn, s: Service = S):
+    return s.move_many(pid, body.ids, body.delta_xz, body.check == "end")
+
+
+class RestoreIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    token: str = Field(min_length=3, max_length=20, pattern=r"^c_[0-9a-f]+$", description="모두 치우기 응답의 cleared.token")
+
+
+@app.post("/api/projects/{pid}/furniture/clear")
+def clear_furniture(pid: str, s: Service = S):
+    return s.clear_furniture(pid)
+
+
+@app.post("/api/projects/{pid}/furniture/restore")
+def restore_furniture(pid: str, body: RestoreIn, s: Service = S):
+    return s.restore_cleared(pid, body.token)
+
+
 # ---- 하우니로 시작: 빌트인 주방 비교 (docs/specs/hauni-kitchen.md) ----
 KitchenSlot = Literal["refrigerator", "kimchi", "cooktop", "dishwasher"]
 Sku = Annotated[str, Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9_.-]+$")]
