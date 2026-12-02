@@ -4,6 +4,28 @@ import { makeViewer } from "./viewer.js";
 import { planView } from "./plan.js";
 import { openPlanFit, resultSentence } from "./planfit.js";
 
+// 도면 파일: 확장자만 적어 두면 폰(안드로이드 파일 앱·아이폰 사진)이나 확장자가 다른 사진(.jfif, 이름만 있는 사진)이
+// 골라지지 않거나 걸러진다. 그래서 그림 전체(image/*)를 받고, 올리기 전에 서버가 받는 확장자로 맞춘다.
+export const PLAN_ACCEPT = "image/*,application/pdf,.png,.jpg,.jpeg,.jfif,.webp,.pdf";
+const PLAN_EXT = { "image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/pjpeg": ".jpg", "image/webp": ".webp", "application/pdf": ".pdf" };
+export async function planFile(f) {
+  if (!f) return null;
+  if (/\.(png|jpe?g|webp|pdf)$/i.test(f.name)) return f;
+  const base = f.name.replace(/\.[^.]*$/, "") || "도면";
+  if (/\.jfif$/i.test(f.name)) return new File([f], `${base}.jpg`, { type: "image/jpeg" });
+  if (PLAN_EXT[f.type]) return new File([f], base + PLAN_EXT[f.type], { type: f.type === "application/pdf" ? f.type : f.type.replace(/jpg|pjpeg/, "jpeg") });
+  if (!f.type.startsWith("image/")) return null;
+  // HEIC 같은 그림은 브라우저가 열 수 있으면 JPG로 바꿔 올린다
+  try {
+    const bmp = await createImageBitmap(f);
+    const c = document.createElement("canvas");
+    c.width = bmp.width; c.height = bmp.height;
+    c.getContext("2d").drawImage(bmp, 0, 0);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+    return blob ? new File([blob], `${base}.jpg`, { type: "image/jpeg" }) : null;
+  } catch { return null; }
+}
+
 // 눌러서 바로 쓰는 샘플 집. 가상 예시는 ‘예시’, 실제 스캔은 ‘실제 스캔’으로 적는다.
 const SAMPLE_HOMES = [
   { file: "apt_living_kitchen.usdz", name: "거실과 주방이 이어진 집", tag: "예시" },
@@ -33,7 +55,7 @@ export async function selfScan() {
             <h2 id="upH">내 집 올리기</h2>
             <div class="slots">
               ${slotHtml("scan", ICON_SCAN, "스캔 파일", "", "USDZ · UGScan 앱에서 내보낸 파일", ".usdz,.usd,.usda,.usdc")}
-              ${slotHtml("plan", ICON_PLAN, "도면", "", "이미지나 PDF · 치수가 적힌 평면도", ".png,.jpg,.jpeg,.webp,.pdf")}
+              ${slotHtml("plan", ICON_PLAN, "도면", "", "이미지나 PDF · 치수가 적힌 평면도", PLAN_ACCEPT)}
             </div>
             <p class="slots-note" id="slotsNote">${SLOT_NOTE.none}</p>
             <div class="start-foot"><a class="quiet" href="#/r">스캔이 어렵다면 기사 방문 신청</a>
@@ -61,7 +83,8 @@ export async function selfScan() {
   const picked = { scan: null, plan: null };
   const go = document.getElementById("go");
   const OK = { scan: /\.(usdz|usd|usda|usdc)$/i, plan: /\.(png|jpe?g|webp|pdf)$/i };
-  const setSlot = (kind, f) => {
+  const setSlot = async (kind, f) => {
+    if (f && kind === "plan") f = (await planFile(f)) || f;
     if (f && !OK[kind].test(f.name)) { toast(kind === "scan" ? "USDZ 파일을 올려 주세요" : "도면은 이미지나 PDF로 올려 주세요", true); return; }
     picked[kind] = f || null;
     const el = document.querySelector(`[data-slot="${kind}"]`);
@@ -329,6 +352,7 @@ export function wallTable(tbody, pid, room, { by, sel, onChange }) {
 export const WALL_HEAD = `<thead><tr><th>벽</th><th>스캔 길이</th><th>스캔 높이</th><th>실측 길이 (m)</th><th>실측 높이 (m)</th><th>벽 앞 깊이 (m)</th><th></th></tr></thead>`;
 
 export async function uploadFloorplan(pid, f) {
+  f = (await planFile(f)) || f;
   const fd = new FormData();
   fd.append("file", f, f.name);
   return api(`/api/projects/${pid}/floorplan`, { method: "POST", body: fd });
@@ -348,7 +372,7 @@ export function floorplanBox(el, pid, project, onChange) {
       ${project.scan?.source === "floorplan_image" ? `<p class="hint-sm">이 도면을 읽어서 만든 집이에요.${project.scan.scale_from === "door_width" ? ` ${ROUGH_SCALE}.` : ""}</p>` : fp.applied || fp.note ? `<p class="hint-sm">${esc(planResult(fp))}</p>` : ""}
       ${fp.place ? `<div class="fp-fit"><button class="small${fp.place.found ? " ghost" : " primary"}" id="fpFit">도면에 맞추기</button><span class="hint-sm">스캔한 곳이 도면 어디인지 겹쳐 봐요</span></div>` : ""}
       ${fp.content_type.startsWith("image/") ? `<img class="floorplan" src="${url}" alt="도면">` : `<p class="muted">PDF 도면이 첨부되어 있습니다.</p>`}`
-    : `<label class="drop" style="display:block;cursor:pointer">도면 이미지·PDF 올리기<input type="file" id="fpFile" accept=".png,.jpg,.jpeg,.webp,.pdf" hidden></label>`;
+    : `<label class="drop" style="display:block;cursor:pointer">도면 이미지·PDF 올리기<input type="file" id="fpFile" accept="${PLAN_ACCEPT}" hidden></label>`;
   const input = el.querySelector("#fpFile");
   if (input) input.onchange = guard(async () => { if (input.files[0]) {
     readingPlan.add(pid);
@@ -378,7 +402,7 @@ export async function technicianHome() {
       <label>USDZ 파일</label>
       <div class="drop" id="drop">파일을 끌어다 놓거나 <u>선택</u>하세요<input type="file" id="file" accept=".usdz,.usd,.usda,.usdc" hidden></div>
       <label>도면 (선택) — 같이 올리면 스캔한 벽 길이를 도면 치수로 맞춥니다</label>
-      <input type="file" id="fp" accept=".png,.jpg,.jpeg,.webp,.pdf">
+      <input type="file" id="fp" accept="${PLAN_ACCEPT}">
       <div class="row" style="margin-top:12px">
         <a class="muted" href="${apiUrl("/api/samples/synthetic_room.usdz")}">합성 샘플 USDZ 받기</a>
         <span class="spacer"></span>
