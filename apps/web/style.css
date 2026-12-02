@@ -822,6 +822,13 @@ table.techs td { vertical-align: middle; }
 .sample { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 12px; text-align: left; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: none; transition: transform .15s var(--ease), box-shadow .15s var(--ease), border-color .15s; }
 .sample:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--lg); box-shadow: var(--shadow-sheet); background: var(--sheet); }
 .sample.busy { opacity: .6; }
+/* 오래 걸리는 일: 예상 시간 대신 빙글 도는 원 */
+.spin { display: inline-block; flex: none; width: 1.1em; height: 1.1em; margin-right: .55em; vertical-align: -.2em; border-radius: 50%; border: 2.5px solid rgb(165 0 52 / .16); border-top-color: var(--lg); animation: spin .8s linear infinite; }
+.primary .spin { border-color: rgb(255 255 255 / .32); border-top-color: #fff; }
+button.busy:disabled { opacity: 1; cursor: progress; }
+.drop.busy { display: flex !important; align-items: center; justify-content: center; color: var(--lg); border-style: solid; border-color: rgb(165 0 52 / .35); background: #fdf5f7; cursor: progress !important; pointer-events: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 .sample b { padding: 0 4px; font-size: 14px; font-weight: 600; line-height: 1.35; }
 .sample-img { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 11px; background: var(--drafting); }
 .sample-img img { width: 100%; height: 100%; object-fit: cover; display: block; }

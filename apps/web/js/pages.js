@@ -90,12 +90,13 @@ export async function selfScan() {
     return api("/api/projects", { method: "POST", body: fd });
   };
   const openHome = (p) => { location.hash = `#/c/${p.project_id}?t=${p.share_token}`; };
+  const working = (text) => { go.classList.add("busy"); go.innerHTML = `<i class="spin" aria-hidden="true"></i>${esc(text)}`; };
   go.onclick = guard(async () => {
     if (!picked.scan && !picked.plan) return;
     go.disabled = true;
     try {
       if (!picked.scan) { // 도면만: 도면에서 벽·문·창을 읽어 집을 만든다
-        go.textContent = "도면을 읽는 중… 1분쯤 걸려요";
+        working("도면을 읽는 중");
         const fd = new FormData();
         fd.append("file", picked.plan, picked.plan.name);
         const made = await api("/api/projects/from-plan", { method: "POST", body: fd });
@@ -103,16 +104,16 @@ export async function selfScan() {
         openHome(made);
         return;
       }
-      go.textContent = "집을 3D로 만드는 중…";
+      working("집을 3D로 만드는 중");
       const p = await create(picked.scan, picked.scan.name);
       if (picked.plan) {
-        go.textContent = "도면 치수로 맞추는 중… 1분쯤 걸려요";
+        working("도면 치수로 맞추는 중");
         // 도면에서 탈이 나도 스캔으로 만든 집은 그대로 연다
         const done = await uploadFloorplan(p.project_id, picked.plan).catch((e) => ({ floorplan: { note: e.message } }));
         toast(planResult(done.floorplan), !done.floorplan?.applied);
       }
       openHome(p);
-    } catch (e) { go.disabled = false; go.textContent = "3D로 만들기"; throw e; }
+    } catch (e) { go.disabled = false; go.classList.remove("busy"); go.textContent = "3D로 만들기"; throw e; }
   });
 
   // ---- 샘플 집: 처음 누르면 만들고, 다음부터는 같은 집을 연다 ----
@@ -342,8 +343,9 @@ export function floorplanBox(el, pid, project, onChange) {
     : `<label class="drop" style="display:block;cursor:pointer">도면 이미지·PDF 올리기<input type="file" id="fpFile" accept=".png,.jpg,.jpeg,.webp,.pdf" hidden></label>`;
   const input = el.querySelector("#fpFile");
   if (input) input.onchange = guard(async () => { if (input.files[0]) {
-    el.querySelector(".drop").firstChild.textContent = "도면을 읽는 중… 1분쯤 걸려요";
-    const done = await uploadFloorplan(pid, input.files[0]);
+    const drop = el.querySelector(".drop");
+    drop.classList.add("busy"); drop.innerHTML = `<i class="spin" aria-hidden="true"></i>도면을 읽는 중`;
+    const done = await uploadFloorplan(pid, input.files[0]).catch((e) => { onChange(); throw e; });
     toast(planResult(done.floorplan), !!done.floorplan?.note); onChange();
   } });
   const del = el.querySelector("#fpDel");
