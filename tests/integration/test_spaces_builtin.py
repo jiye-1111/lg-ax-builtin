@@ -129,6 +129,33 @@ def test_module_resize_replace_delete_lock_finish_undo(env):
     assert [x["placement_id"] for x in c.get(f"/api/projects/{pid}").json()["scene_state"]["placements"]] == before
 
 
+def test_swap_on_multi_wall_layout_keeps_wall_roles(env):
+    """ㄷ자·ㄱ자 조합의 냉장고 벽에서 냉장고를 바꿔도 그 벽은 냉장고 줄로 남는다 (벽별 역할·코너 설정을 잃지 않는다)."""
+    c, pids, cands = env
+    pid = pids["square"]
+    multi = next((x for x in cands["square"]["candidates"] if x["layout"] in ("u", "l")), None)
+    if multi is None:
+        pytest.skip("여러 벽 조합이 없어요")
+    assert c.post(f"/api/projects/{pid}/assembly/candidates/apply", json={"spec": multi["spec"]}).status_code == 200
+    runs = c.get(f"/api/projects/{pid}/assembly").json()["assembly"]["runs"]
+    fr = next(r for r in runs if any(s["slot_id"] == "slot_fridge1" for s in r["slots"]))
+    assert fr["fill_spec"]["roles"] == next(w for w in multi["spec"]["walls"] if w["wall_id"] == fr["wall_id"])["roles"]
+    pv = c.post(f"/api/projects/{pid}/assembly/swap/preview", json={"run_id": fr["run_id"], "slot_id": "slot_fridge1", "sku": "Z386GBB281"}).json()
+    assert pv["ok"], pv.get("plan", {}).get("issues")
+    roles = {m["role"] for m in pv["plan"]["modules"] if m["tier"] == "base"}
+    assert "sink" not in roles and "cooktop" not in roles  # 냉장고 벽은 그대로 냉장고 벽
+
+
+def test_candidates_still_work_after_a_design_is_applied(env):
+    """조합을 하나 적용한 집에서 다시 추천을 받아도, 지금 설계안을 장애물로 보지 않고 다시 만든다."""
+    c, pids, cands = env
+    pid = pids["mid"]
+    assert c.post(f"/api/projects/{pid}/assembly/candidates/apply", json={"spec": cands["mid"]["candidates"][0]["spec"]}).status_code == 200
+    again = c.post(f"/api/projects/{pid}/assembly/candidates", json={}).json()
+    assert again["candidates"], again
+    assert [x["id"] for x in again["candidates"]] == [x["id"] for x in cands["mid"]["candidates"]]  # 같은 집이면 같은 추천
+
+
 def test_storage_candidate_adds_pantry_next_to_fridge(env):
     _c, _p, cands = env
     with_pantry = [x for r in cands.values() for x in r["candidates"] if x["spec"].get("pantry")]

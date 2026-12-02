@@ -1,0 +1,95 @@
+{
+ "schema_version": 1,
+ "analyzed_by": {
+  "source": "사진 직접 분석 (docs/builtin-layout/refs)",
+  "photo_checked": true,
+  "prompt_version": "manual-2026-12-02",
+  "model": null
+ },
+ "referenceId": "ref_1",
+ "title": "ㄱ자: 정면 작업대 + 옆 벽 키큰 가전장, 브론즈 미러 상부장",
+ "layoutPreferences": {
+  "primary": "l",
+  "alternatives": [
+   "straight"
+  ],
+  "confidence": 0.85
+ },
+ "wallFill": {
+  "to_ceiling": true,
+  "continuous_front": true,
+  "appliances_integrated": true
+ },
+ "tallUnitPreferences": {
+  "block": true,
+  "contents": [
+   "fridge",
+   "oven",
+   "microwave",
+   "storage"
+  ],
+  "position": "side_wall"
+ },
+ "cabinetRules": {
+  "upper": "to_ceiling",
+  "lower": "drawers",
+  "door_style": "flat",
+  "handle": "handleless"
+ },
+ "appliancePreferences": [
+  "sink",
+  "cooktop",
+  "hood",
+  "oven",
+  "microwave",
+  "fridge"
+ ],
+ "functionalZonePreferences": {
+  "sink_at_window": false,
+  "cooktop_own_wall": false,
+  "island_role": "none"
+ },
+ "counter": {
+  "continuous": true,
+  "corner_joined": true
+ },
+ "materialPreferences": {
+  "upper": "#6d655c",
+  "lower": "#8c7f72",
+  "tall": "#8f8478",
+  "counter": "#d8cdbd",
+  "backsplash": "#b8ac9d",
+  "floor": "#d9cebf",
+  "upper_kind": "mirror",
+  "lower_kind": "matte",
+  "tall_kind": "matte",
+  "counter_kind": "stone"
+ },
+ "colorPalette": [
+  "#8c7f72",
+  "#6d655c",
+  "#d8cdbd",
+  "#2b2a29"
+ ],
+ "finishPreferences": {
+  "matte": true,
+  "indirect_light": true,
+  "notes": [
+   "상부장 아래 LED 줄조명",
+   "매입 다운라이트",
+   "검은 수전·가전으로 포인트",
+   "손잡이 대신 홈(채널)"
+  ]
+ },
+ "adaptationRules": [
+  "옆 벽이 없으면 키큰장 블록을 같은 벽 끝에",
+  "미러 상부장은 거울 마감이 없어 가까운 색으로"
+ ],
+ "confidence": 0.8,
+ "unknownFields": [
+  "dimensions",
+  "appliance_models",
+  "utilities",
+  "ceiling_height"
+ ]
+}

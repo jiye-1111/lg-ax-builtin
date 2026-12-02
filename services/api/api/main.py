@@ -1072,6 +1072,36 @@ class AsmFinishIn(BaseModel):
     handle: Optional[str] = Field(None, max_length=40)
 
 
+class RefApplyIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    reference_id: Optional[str] = Field(None, max_length=40)
+    analysis: Optional[dict] = None
+
+
+@app.get("/api/references")
+def list_references(s: Service = S):
+    return s.references()
+
+
+@app.post("/api/references/analyze")
+async def analyze_reference(file: UploadFile = File(...), s: Service = S):
+    data = await file.read()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(422, "사진은 10MB 아래로 올려 주세요")
+    mime = file.content_type if file.content_type in ("image/jpeg", "image/png", "image/webp") else "image/jpeg"
+    return await run_in_threadpool(s.analyze_reference, data, mime, "upload")
+
+
+@app.post("/api/projects/{pid}/assembly/reference/preview")
+def preview_reference(pid: str, body: RefApplyIn, s: Service = S):
+    return s.assembly_reference(pid, body.reference_id, body.analysis, commit=False)
+
+
+@app.post("/api/projects/{pid}/assembly/reference")
+def apply_reference(pid: str, body: RefApplyIn, s: Service = S):
+    return s.assembly_reference(pid, body.reference_id, body.analysis, commit=True)
+
+
 @app.post("/api/projects/{pid}/assembly/module/preview")
 def preview_asm_module(pid: str, body: AsmModuleIn, s: Service = S):
     return s.assembly_module(pid, body.model_dump(exclude_none=True), commit=False)

@@ -199,6 +199,11 @@ class AsmEditMixin:
         """설계안의 모든 장(아일랜드 포함) 마감을 한 번에: front·body·top·handle 중 준 것만. 장 하나씩 고를 필요가 없다."""
         room, p0 = self.get_room(pid), self.get_project(pid)
         p = copy.deepcopy(p0)
+        n = self._asm_set_finish(p, finish)
+        return self._asm_commit(pid, room, p0, p, self._asm(p), True, [f"장 {n}개 마감을 바꿨어요"])
+
+    def _asm_set_finish(self, p: dict, finish: dict) -> int:
+        """설계안 장 전부(아일랜드 포함)에 마감을 입힌다. 돌려줌: 바꾼 장 수."""
         asm = self._asm(p)
         if not asm:
             raise self._invalid("빌트인 설계안이 없어요")
@@ -219,4 +224,4 @@ class AsmEditMixin:
                 x["cab"] = cfg
                 n += 1
         asm["style"] = {**(asm.get("style") or {}), **finish}
-        return self._asm_commit(pid, room, p0, p, asm, True, [f"장 {n}개 마감을 바꿨어요"])
+        return n

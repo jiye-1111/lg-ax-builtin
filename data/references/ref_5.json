@@ -1,0 +1,89 @@
+{
+ "schema_version": 1,
+ "analyzed_by": {
+  "source": "사진 직접 분석 (docs/builtin-layout/refs)",
+  "photo_checked": true,
+  "prompt_version": "manual-2026-12-02",
+  "model": null
+ },
+ "referenceId": "ref_5",
+ "title": "좁은 ㄷ자: 왼쪽 냉장고·오븐 키큰장, 창 앞 싱크, 오른쪽 조리",
+ "layoutPreferences": {
+  "primary": "u",
+  "alternatives": [
+   "l",
+   "galley"
+  ],
+  "confidence": 0.85
+ },
+ "wallFill": {
+  "to_ceiling": true,
+  "continuous_front": true,
+  "appliances_integrated": true
+ },
+ "tallUnitPreferences": {
+  "block": true,
+  "contents": [
+   "fridge",
+   "oven",
+   "storage"
+  ],
+  "position": "side_wall"
+ },
+ "cabinetRules": {
+  "upper": "to_ceiling",
+  "lower": "drawers",
+  "door_style": "flat",
+  "handle": "handleless"
+ },
+ "appliancePreferences": [
+  "fridge",
+  "oven",
+  "sink",
+  "cooktop",
+  "hood"
+ ],
+ "functionalZonePreferences": {
+  "sink_at_window": true,
+  "cooktop_own_wall": true,
+  "island_role": "none"
+ },
+ "counter": {
+  "continuous": true,
+  "corner_joined": true
+ },
+ "materialPreferences": {
+  "upper": "#e6e3de",
+  "lower": "#3e3d3c",
+  "tall": "#dcd8d2",
+  "counter": "#d9d4cc",
+  "floor": "#d6cdbf",
+  "upper_kind": "matte",
+  "lower_kind": "matte",
+  "tall_kind": "matte",
+  "counter_kind": "stone"
+ },
+ "colorPalette": [
+  "#e6e3de",
+  "#3e3d3c",
+  "#d9d4cc"
+ ],
+ "finishPreferences": {
+  "matte": true,
+  "indirect_light": true,
+  "notes": [
+   "밝은 상부·키큰장 + 어두운 하부장",
+   "후드 아래 줄조명",
+   "창 블라인드"
+  ]
+ },
+ "adaptationRules": [
+  "창이 없으면 창을 만들지 않고 작업 순서로 싱크 배치"
+ ],
+ "confidence": 0.85,
+ "unknownFields": [
+  "dimensions",
+  "appliance_models",
+  "utilities"
+ ]
+}

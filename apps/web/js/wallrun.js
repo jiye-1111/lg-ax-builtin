@@ -564,7 +564,39 @@ export function openRunEditor(mount, ctx, start = {}) {
         <select data-swap="${esc(s.slot_id)}" aria-label="${esc(SLOT_KO[s.appliance] || "가전")} 바꾸기"><option value="">${s.sku ? esc(ctx.nameOf(s.sku)) : "모델 고르기"}</option>
         ${cand.filter((q) => q.sku !== s.sku).map((q) => `<option value="${esc(q.sku)}">${esc(q.name)} · ${esc(q.sku)}${q.rule ? "" : " (공식 기준 없음)"}</option>`).join("")}</select></li>`;
     }).join("");
-    return `<div class="re-asm"><h4>빌트인 조합 가전 <small>바꾸면 옆 장·상판을 다시 맞춰요</small></h4><ul>${rows}</ul></div>`;
+    const q = st.sel?.type === "mod" && find(st.sel.uid);
+    const cab = q && ar.cabinets.find((c) => c.placement_id === q.m._pid);
+    const host = cab && ["fridge", "dishwasher", "cooktop_base", "oven_tall"].includes(cab.kind);
+    const band = cab && (cab.tier === "wall" ? "wall" : "base");
+    const kinds = cab && P.presets.filter((p) => !p.bay && !ctx.kinds[p.kind]?.host && (ctx.kinds[p.kind]?.band === "wall" ? "wall" : "base") === band
+      && !["corner", "island_storage", "tvwall", "low", "low_wall", "counter", "filler", "end_panel"].includes(p.kind) && (band === "wall" || ctx.kinds[p.kind]?.band !== "tall"));
+    const mod = !cab ? "" : cab.type === "filler" ? `<p class="hint-sm">틈막이판은 옆 장·벽에 맞춰 자동으로 정해져요</p>` : `<div class="re-asm-mod"><h4>고른 장 <small>${esc(ROLE_KO[cab.type] || cab.type)} · ${n0(cab.w)} mm${cab.locked ? " · 잠김" : ""}</small></h4>
+      ${host ? `<p class="hint-sm">가전 장 폭은 가전 모델 기준으로 정해져요. 위에서 가전을 바꿔 주세요</p>` : `
+      <label class="re-sel"><span>폭 (mm)</span><input type="number" id="reAsmW" value="${Math.round(cab.w)}" min="${Math.round(cab.min_w)}" max="${Math.round(cab.max_w)}" step="10" ${cab.locked ? "disabled" : ""}><button class="ghost small" id="reAsmWOk" ${cab.locked ? "disabled" : ""}>폭 바꾸기</button></label>
+      <label class="re-sel"><span>종류</span><select id="reAsmKind" ${cab.locked ? "disabled" : ""}><option value="">바꿀 종류 고르기</option>${kinds.filter((p) => p.id !== cab.preset).map((p) => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join("")}</select></label>
+      <div class="re-acts" role="group" aria-label="장 지우기"><span class="hint-sm">지우기:</span><button class="ghost small" data-asm-del="gap" ${cab.locked ? "disabled" : ""}>비워 두기</button><button class="ghost small" data-asm-del="expand" ${cab.locked ? "disabled" : ""}>옆 장 넓히기</button><button class="ghost small" data-asm-del="storage" ${cab.locked ? "disabled" : ""}>수납장으로</button></div>`}
+      <button class="ghost small" id="reAsmLock">${cab.locked ? "잠금 풀기" : "이 장 잠그기"}</button></div>`;
+    const fin = `<div class="re-asm-fin"><h4>설계안 전체 색 <small>장 하나씩 고르지 않아도 돼요</small></h4>
+      <div class="cab-sws" role="radiogroup" aria-label="전체 도어 색">${(ctx.finishes.panel || []).map((f) => `<button class="cab-sw k-${esc(f.kind)}" data-asm-fin="front" data-fin="${esc(f.id)}" title="도어 ${esc(f.label)}" aria-label="도어 ${esc(f.label)}" style="--sw:${esc(f.hex)}"><i></i></button>`).join("")}</div>
+      <label class="re-sel"><span>상판</span><select id="reAsmTop"><option value="">상판 재질 고르기</option>${(ctx.finishes.top || []).map((f) => `<option value="${esc(f.id)}">${esc(f.label)}</option>`).join("")}</select></label></div>`;
+    return `<div class="re-asm"><h4>빌트인 조합 가전 <small>바꾸면 옆 장·상판을 다시 맞춰요</small></h4><ul>${rows}</ul>
+      ${mod}${fin}
+      <div class="re-acts"><button class="ghost small" id="reAsmUndo" ${st.busy ? "disabled" : ""}>설계안 되돌리기</button><button class="ghost small" id="reAsmRedo" ${st.busy ? "disabled" : ""}>다시 하기</button></div></div>`;
+  };
+  const asmPost = async (path, body, msg) => {
+    if (st.busy) return;
+    st.busy = true; render();
+    try {
+      const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/${path}`, { method: "POST", body: JSON.stringify(body || {}) });
+      if (r.ok === false) { ctx.toast((r.issues || [])[0] || "바꾸지 못했어요", true); return; }
+      await afterSave(r, (r.assembly_result?.notes || [])[0] || msg);
+    } catch (e) { ctx.toast(e.message, true); }
+    finally { st.busy = false; render(); }
+  };
+  const asmMod = (action, extra = {}) => {
+    const ar = asmRun(), q = st.sel?.type === "mod" && find(st.sel.uid);
+    if (!ar || !q) return;
+    asmPost("module", { run_id: ar.run_id, placement_id: q.m._pid, action, ...extra }, "바꿨어요");
   };
 
   const FOLD_IC = (open) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${open ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"}"/></svg>`;
@@ -643,6 +675,14 @@ export function openRunEditor(mount, ctx, start = {}) {
     $("#reAutoCancel")?.addEventListener("click", autoCancel);
     $("#reSwapOk")?.addEventListener("click", swapApply);
     mount.querySelectorAll("[data-swap]").forEach((s) => s.addEventListener("change", (e) => { if (e.target.value) swapPreview(s.dataset.swap, e.target.value); }));
+    $("#reAsmWOk")?.addEventListener("click", () => { const v = Number($("#reAsmW").value); if (v) asmMod("resize", { w: v }); });
+    $("#reAsmKind")?.addEventListener("change", (e) => { if (e.target.value) asmMod("replace", { preset: e.target.value }); });
+    mount.querySelectorAll("[data-asm-del]").forEach((b) => b.addEventListener("click", () => { st.sel = null; asmMod("delete", { mode: b.dataset.asmDel }); }));
+    $("#reAsmLock")?.addEventListener("click", () => { const ar = asmRun(), q = st.sel?.type === "mod" && find(st.sel.uid); const c = ar && q && ar.cabinets.find((x) => x.placement_id === q.m._pid); if (c) asmMod(c.locked ? "unlock" : "lock"); });
+    mount.querySelectorAll("[data-asm-fin]").forEach((b) => b.addEventListener("click", () => asmPost("finish", { [b.dataset.asmFin]: b.dataset.fin }, "설계안 전체 색을 바꿨어요")));
+    $("#reAsmTop")?.addEventListener("change", (e) => { if (e.target.value) asmPost("finish", { top: e.target.value }, "상판 재질을 바꿨어요"); });
+    $("#reAsmUndo")?.addEventListener("click", () => asmPost("undo", {}, "설계안을 되돌렸어요"));
+    $("#reAsmRedo")?.addEventListener("click", () => asmPost("redo", {}, "다시 했어요"));
     $("#reFold")?.addEventListener("click", (e) => { e.stopPropagation(); st.folded = true; render(); ctx.resized?.(); });
     $("#reCancel")?.addEventListener("click", () => (st.dirty || st.pending ? (st.pending && !st.dirty ? (dropPending(false), close()) : (st.leaving = true, render())) : close()));
     $("#reLeaveSave")?.addEventListener("click", async () => { if (st.pending) dropPending(false); if (await save()) close(); });

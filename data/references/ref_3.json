@@ -1,0 +1,91 @@
+{
+ "schema_version": 1,
+ "analyzed_by": {
+  "source": "사진 직접 분석 (docs/builtin-layout/refs)",
+  "photo_checked": true,
+  "prompt_version": "manual-2026-12-02",
+  "model": null
+ },
+ "referenceId": "ref_3",
+ "title": "ㄱ자 벽면 + 키큰 가전장(오븐 2단·냉장고) + 아일랜드, 무광 토프",
+ "layoutPreferences": {
+  "primary": "island",
+  "alternatives": [
+   "l",
+   "straight"
+  ],
+  "confidence": 0.8
+ },
+ "wallFill": {
+  "to_ceiling": true,
+  "continuous_front": true,
+  "appliances_integrated": true
+ },
+ "tallUnitPreferences": {
+  "block": true,
+  "contents": [
+   "oven",
+   "oven",
+   "fridge",
+   "storage"
+  ],
+  "position": "side_wall"
+ },
+ "cabinetRules": {
+  "upper": "to_ceiling",
+  "lower": "doors",
+  "door_style": "flat",
+  "handle": "handleless"
+ },
+ "appliancePreferences": [
+  "oven",
+  "fridge",
+  "cooktop",
+  "sink"
+ ],
+ "functionalZonePreferences": {
+  "sink_at_window": false,
+  "cooktop_own_wall": false,
+  "island_role": "cooktop"
+ },
+ "counter": {
+  "continuous": true,
+  "corner_joined": true
+ },
+ "materialPreferences": {
+  "upper": "#8d8780",
+  "lower": "#8d8780",
+  "tall": "#8d8780",
+  "counter": "#a49b92",
+  "backsplash": "#a49b92",
+  "floor": "#8a847d",
+  "upper_kind": "matte",
+  "lower_kind": "matte",
+  "tall_kind": "matte",
+  "counter_kind": "stone"
+ },
+ "colorPalette": [
+  "#8d8780",
+  "#a49b92",
+  "#3b3a39"
+ ],
+ "finishPreferences": {
+  "matte": true,
+  "indirect_light": true,
+  "notes": [
+   "한 가지 무광 토프로 통일",
+   "상부장 아래 간접조명",
+   "아일랜드 위 선형 펜던트"
+  ]
+ },
+ "adaptationRules": [
+  "통로가 모자라면 아일랜드를 빼고 조리기기를 벽 쪽으로",
+  "키큰 가전장은 벽 끝에 유지"
+ ],
+ "confidence": 0.8,
+ "unknownFields": [
+  "dimensions",
+  "appliance_models",
+  "utilities"
+ ]
+}

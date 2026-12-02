@@ -260,8 +260,8 @@ class AssemblyMixin:
         by = {x["placement_id"]: x for x in p["scene_state"]["placements"]}
         old_cabs = {i: (by.get(i) or {}).get("cab") or {} for i in old_ids.values()}
         rows = self._asm_rows(plan, old_ids, old_cabs)
-        spec = {"run_id": old["run_id"] if old else None, "wall_id": wall_id, "absolute": True, "room": "kitchen", "rows": rows}
-        rep = self._run_apply(room, p, spec, commit)
+        rspec = {"run_id": old["run_id"] if old else None, "wall_id": wall_id, "absolute": True, "room": "kitchen", "rows": rows}
+        rep = self._run_apply(room, p, rspec, commit)
         rid = rep["run"]["run_id"]
         keys = {}
         for t in TIERS:

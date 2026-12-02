@@ -148,7 +148,7 @@ class LayoutMixin:
     def _try_spec(self, room, p0: dict, spec: dict, apps: dict) -> tuple[dict, dict | None]:
         """후보 하나를 사본에 채워 본다. 돌려줌: (결과, 사본 프로젝트 | 실패면 None). spec의 tall_side는 실제 고른 쪽으로 채운다."""
         q = copy.deepcopy(p0)
-        q["scene_state"].pop("kitchen_assembly", None)
+        self._asm_clear(q)  # 지금 설계안(이전 조합)은 새 조합으로 바뀌니 빼고 본다. 손으로 만든 세트·가구는 그대로
         plans, reps = [], []
         for w in spec["walls"]:
             fs = {k: w[k] for k in ("roles", "corner", "lead", "reserve") if w.get(k) is not None}
@@ -177,6 +177,18 @@ class LayoutMixin:
         bad = [i["label"] for r in reps for i in r["issues"] if i["level"] == "no"]
         bad += [f"{f['label']}: {f['summary']}" for r in reps for f in r["fit"] if f["verdict"] == "no_fit"]
         return {"ok": True, "plans": plans, "reports": reps, "blocking": sorted(set(bad)), "island": island}, q
+
+    def _asm_clear(self, q: dict) -> None:
+        """설계안이 만든 세트·장·아일랜드를 장면에서 뺀다 (사본에서 다른 조합을 채워 볼 때)."""
+        asm = q["scene_state"].pop("kitchen_assembly", None)
+        if not asm:
+            return
+        rids = {r["run_id"] for r in asm.get("runs", [])}
+        ids = {row["id"] for r in self._runs(q) if r["run_id"] in rids for t in TIERS for row in r["rows"][t]}
+        if asm.get("island"):
+            ids.add(asm["island"]["placement_id"])
+        self._drop_cabs(q, ids)
+        q["scene_state"]["cab_runs"] = [r for r in self._runs(q) if r["run_id"] not in rids]
 
     def _asm_island(self, room, q: dict, wall_plan: tuple) -> dict | None:
         """일자 줄 앞에 수납형 아일랜드: 가장 긴 작업대 가운데 맞은편에 통로(island_aisle_min)만큼 띄운다. 판정이 막히면 None."""
@@ -230,6 +242,13 @@ class LayoutMixin:
         """이 집에 맞는 기본 조합(최대 4개). 하우니·LLM 없이 규칙으로. 저장하지 않는다."""
         room, p0 = self.get_room(pid), self.get_project(pid)
         apps = apps or self._asm_default_apps()
+        cands, why, specs = self._all_candidates(room, p0, apps)
+        return self._cands_out(cands, why, specs, apps, pick(cands))
+
+    def _all_candidates(self, room, p0: dict, apps: dict) -> tuple[list[dict], dict, list[dict]]:
+        """이 집에서 되는 후보 전부 (점수 포함)와, 안 되는 레이아웃의 까닭. 지금 설계안은 바뀔 것이니 빼고 본다."""
+        p0 = copy.deepcopy(p0)
+        self._asm_clear(p0)
         specs = self._layout_specs(room, p0)
         cands, why = [], {}
         for spec in specs:
@@ -256,8 +275,11 @@ class LayoutMixin:
         top = max((c["_m"]["storage_l"] for c in cands), default=0)
         for c in cands:
             c["score"] = score(c["_m"], {"storage_l": top})
+        return cands, why, specs
+
+    def _cands_out(self, cands: list[dict], why: dict, specs: list[dict], apps: dict, chosen: list[dict]) -> dict:
         out = []
-        for c in pick(cands):
+        for c in chosen:
             res = c["_res"]
             checks = sorted({i["label"] for r in res["reports"] for i in r["issues"] if i["level"] == "check"}
                             | {f"{f['label']}: {f['summary']}" for r in res["reports"] for f in r["fit"] if f["verdict"] in ("unknown", "conditional")})

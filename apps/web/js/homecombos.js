@@ -11,10 +11,11 @@ const won = (v) => `${Math.round(v).toLocaleString("ko-KR")}원`;
 /** 서버 결과 → 카드 HTML (순수 함수, 테스트용). st: {list, busy, previewId, note, error} */
 export function combosHtml(st, { nameOf = (s) => s, priceOf = () => null } = {}) {
   const head = `<div class="hc-head"><h3>우리 집 추천 조합</h3><button class="ghost small" data-hc-run ${st.busy ? "disabled" : ""}>${st.list ? "다시 만들기" : "추천 받기"}</button></div>`;
+  const ex = (st.excluded || []).length ? `<details class="hc-ex"><summary>이 집에서 뺀 레이아웃 ${st.excluded.length}개</summary><ul>${st.excluded.map((x) => `<li><b>${esc(x.layout_ko)}</b> ${esc(x.why)}</li>`).join("")}</ul></details>` : "";
   if (st.busy) return `<section class="dsec hc">${head}<p class="hint-sm">이 집 벽·창·문에 맞는 조합을 만들고 있어요…</p></section>`;
   if (st.error) return `<section class="dsec hc">${head}<p class="hint-sm">${esc(st.error)}</p></section>`;
   if (!st.list) return `<section class="dsec hc">${head}<p class="hint-sm">빈 공간에서 하나씩 놓지 않아도 돼요. 이 집 구조에 맞춘 빌트인 조합을 바로 보여 드려요.</p></section>`;
-  if (!st.list.length) return `<section class="dsec hc">${head}<p class="hint-sm">이 집에서는 자동으로 만들 수 있는 조합이 없었어요. 벽 길이를 실측하거나 벽면 맞춤가구로 직접 만들어 주세요.</p></section>`;
+  if (!st.list.length) return `<section class="dsec hc">${head}<p class="hint-sm">이 집에서는 자동으로 만들 수 있는 조합이 없었어요. 벽 길이를 실측하거나 벽면 맞춤가구로 직접 만들어 주세요.</p>${ex}${refsHtml(st)}</section>`;
   const cards = st.list.map((c) => {
     const apps = [...(c.apps.fridges || []), c.apps.dishwasher, c.apps.cooktop].filter((a) => a && a.sku);
     const prices = apps.map((a) => priceOf(a.sku));
@@ -26,14 +27,28 @@ export function combosHtml(st, { nameOf = (s) => s, priceOf = () => null } = {})
     return `<article class="hc-card${on ? " on" : ""}" data-hc="${esc(c.id)}">
       <header><span class="hc-type">${esc(c.type_ko)}</span><b>${esc(c.layout_ko)}</b><span class="hc-score">${c.score.total == null ? "" : `${c.score.total}점`}</span></header>
       <p class="hc-row">${esc(walls)}</p>
+      ${(c.notes || []).map((n) => `<p class="hc-row hc-note">${esc(n)}</p>`).join("")}
       <ul class="hc-apps">${apps.map((a) => `<li>${esc(nameOf(a.sku))}${a.recommended ? ` <span class="re-badge">추천 제품</span>` : ""}</li>`).join("")}</ul>
       <p class="hc-row">예상 가전 금액: ${esc(price)}${known.length ? ` <small>(할인 전, 할인은 확인 필요)</small>` : ""}</p>
       <details><summary>추천 이유 · 확인할 것 ${c.checks.length}개</summary><ul class="hc-why">${why}</ul>
         ${c.checks.length ? `<ul class="hc-checks">${c.checks.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>
       <div class="re-acts">${on ? `<button class="primary small" data-hc-apply>이 조합 적용</button><button class="ghost small" data-hc-cancel>미리보기 끄기</button>`
-        : `<button class="ghost small" data-hc-preview ${st.previewId ? "disabled" : ""}>3D로 미리보기</button>`}</div></article>`;
+        : `<button class="ghost small" data-hc-preview ${st.previewId || st.refPreview ? "disabled" : ""}>3D로 미리보기</button>`}</div></article>`;
   }).join("");
-  return `<section class="dsec hc">${head}${st.note ? `<p class="hint-sm">${esc(st.note)}</p>` : ""}<div class="hc-list">${cards}</div></section>`;
+  return `<section class="dsec hc">${head}${st.note ? `<p class="hint-sm">${esc(st.note)}</p>` : ""}<div class="hc-list">${cards}</div>${ex}${refsHtml(st)}</section>`;
+}
+
+/** 레퍼런스로 만들기: 기본 레퍼런스(미리 분석한 JSON)를 이 집 구조에 맞게 바꾼 결과 + 반영·변경·제외와 까닭 */
+export function refsHtml(st) {
+  if (!st.refs || !st.refs.length) return "";
+  const p = st.refPreview;
+  const list = (title, xs, cls) => (xs && xs.length ? `<div class="hc-rep ${cls}"><b>${title}</b><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "");
+  const chips = st.refs.map((r) => `<button class="re-chip${p?.id === r.id ? " on" : ""}" data-ref="${esc(r.id)}" ${st.previewId || st.refBusy ? "disabled" : ""} title="${esc(r.title)}">${esc(r.title)}</button>`).join("");
+  const rep = p ? `<div class="hc-card on"><header><span class="hc-type">레퍼런스</span><b>${esc(p.layout_ko)}</b><span class="hc-score">맞춤 ${Math.round((p.fit || 0) * 100)}%</span></header>
+      ${list("반영한 것", p.report.applied, "ok")}${list("바꾼 것", p.report.changed, "chg")}${list("뺀 것", p.report.excluded, "ex")}
+      ${p.source ? `<p class="hint-sm">분석 출처: ${esc(p.source)}${p.photo_checked ? "" : " (사진 확인 전)"}</p>` : ""}
+      <div class="re-acts"><button class="primary small" data-ref-apply>이 레퍼런스로 적용</button><button class="ghost small" data-ref-cancel>미리보기 끄기</button></div></div>` : "";
+  return `<div class="hc-refs"><h4>레퍼런스로 만들기 <small>구조·색은 따르고 이 집에 안 맞는 건 바꿔요</small></h4><div class="re-chips">${chips}</div>${st.refBusy ? `<p class="hint-sm">이 집에 맞추는 중…</p>` : ""}${rep}</div>`;
 }
 
 /** 주방 탭에 붙인다. ctx: {api, pid, nameOf, priceOf, preview(ss), restore(), applied(r), toast} */
@@ -48,14 +63,37 @@ export function mountHomeCombos(box, ctx, st) {
     st.busy = true; st.error = null; draw();
     try {
       const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/candidates`, { method: "POST", body: "{}" });
-      st.list = r.candidates; st.note = r.note;
+      st.list = r.candidates; st.note = r.note; st.excluded = r.excluded || [];
+      if (!st.refs) st.refs = (await ctx.api("/api/references")).references;
     } catch (e) { st.error = e.message || "조합을 만들지 못했어요"; }
     finally { st.busy = false; draw(); }
   };
   const wire = () => {
     const el = box.querySelector(".hc");
     if (!el) return;
-    el.querySelector("[data-hc-run]")?.addEventListener("click", () => { if (st.previewId) { st.previewId = null; ctx.restore(); } run(); });
+    el.querySelectorAll("[data-ref]").forEach((b) => b.addEventListener("click", async () => {
+      st.refBusy = true; draw();
+      try {
+        const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/reference/preview`, { method: "POST", body: JSON.stringify({ reference_id: b.dataset.ref }) });
+        if (!r.ok) { ctx.toast((r.issues || [])[0] || "이 레퍼런스는 이 집에 적용할 수 없어요", true); return; }
+        const ref = st.refs.find((x) => x.id === b.dataset.ref) || {};
+        st.refPreview = { id: b.dataset.ref, layout_ko: r.layout_ko, fit: r.fit, report: r.report, source: ref.source, photo_checked: ref.photo_checked };
+        ctx.preview(r.scene_state);
+      } catch (e) { ctx.toast(e.message, true); }
+      finally { st.refBusy = false; draw(); }
+    }));
+    el.querySelector("[data-ref-cancel]")?.addEventListener("click", () => { st.refPreview = null; ctx.restore(); draw(); });
+    el.querySelector("[data-ref-apply]")?.addEventListener("click", async () => {
+      try {
+        const id = st.refPreview.id;
+        const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/reference`, { method: "POST", body: JSON.stringify({ reference_id: id }) });
+        st.refPreview = null;
+        await ctx.applied(r);
+        if (box.isConnected) draw();
+        ctx.toast("레퍼런스를 이 집에 맞춰 적용했어요. 반영·변경·제외 내용은 설계안에 같이 저장했어요");
+      } catch (e) { ctx.toast(e.message, true); }
+    });
+    el.querySelector("[data-hc-run]")?.addEventListener("click", () => { if (st.previewId || st.refPreview) { st.previewId = null; st.refPreview = null; ctx.restore(); } run(); });
     el.querySelectorAll("[data-hc]").forEach((card) => {
       const c = st.list.find((x) => x.id === card.dataset.hc);
       card.querySelector("[data-hc-preview]")?.addEventListener("click", async () => {
