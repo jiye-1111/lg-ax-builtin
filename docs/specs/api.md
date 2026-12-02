@@ -14,7 +14,7 @@
 | GET | `/api/me/projects` | 내 집(고객) · 맡은 집(기사) |
 | GET·PATCH | `/api/admin/technicians[/{uid}]` | 기사 목록 · 상태 바꾸기 `{status}` (관리자) |
 | POST | `/api/projects/{pid}/claim` | 로그인 전에 꾸민 집 가져오기 `{share_token}` |
-| GET·POST | `/api/projects/{pid}/saves` | 저장본 목록 · 저장 `{kind: manual\|auto, label?}` |
+| GET·POST | `/api/projects/{pid}/saves` | 저장본 목록 · 저장 `{kind: manual\|auto, label?, save_id?}` (save_id가 있으면 그 저장본에 덮어쓰기) |
 | POST | `/api/projects/{pid}/saves/{sid}/restore` | 저장본으로 되돌리기 |
 | DELETE | `/api/projects/{pid}/saves/{sid}` | 저장본 지우기 |
 
