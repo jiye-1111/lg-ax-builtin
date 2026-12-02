@@ -22,7 +22,8 @@
     "galley_aisle_min": {"value": 1200, "basis": "11자 주방 마주 보는 장 사이 통로 최소 (설계 기본값)"},
     "island_aisle_min": {"value": 1000, "basis": "아일랜드 둘레 통로 최소 (설계 기본값, fit-rules의 보행 통로 600보다 넉넉히)"},
     "island_w": {"value": 1800, "basis": "수납형 아일랜드 기본 폭 (island 프리셋)"},
-    "island_d": {"value": 900, "basis": "수납형 아일랜드 기본 깊이 (island 프리셋)"}
+    "island_d": {"value": 900, "basis": "수납형 아일랜드 기본 깊이 (island 프리셋)"},
+    "peninsula_min_len": {"value": 1200, "basis": "반도형 작업대 최소 길이. 더 짧으면 만들지 않는다 (설계 기본값)"}
   },
   "score_weights": {
     "flow": {"value": 35, "basis": "작업 동선 (요청서 초기 가중치)"},

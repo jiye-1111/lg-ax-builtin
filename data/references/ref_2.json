@@ -1,0 +1,89 @@
+{
+ "schema_version": 1,
+ "analyzed_by": {
+  "source": "사진 직접 분석 (docs/builtin-layout/refs)",
+  "photo_checked": true,
+  "prompt_version": "manual-2026-12-02",
+  "model": null
+ },
+ "referenceId": "ref_2",
+ "title": "좁은 일자형: 끝단 냉장고장, 천장까지 상부장, 우드 하부장",
+ "layoutPreferences": {
+  "primary": "straight",
+  "alternatives": [],
+  "confidence": 0.9
+ },
+ "wallFill": {
+  "to_ceiling": true,
+  "continuous_front": true,
+  "appliances_integrated": false
+ },
+ "tallUnitPreferences": {
+  "block": true,
+  "contents": [
+   "fridge",
+   "storage"
+  ],
+  "position": "run_end"
+ },
+ "cabinetRules": {
+  "upper": "to_ceiling",
+  "lower": "mixed",
+  "door_style": "flat",
+  "handle": "handleless"
+ },
+ "appliancePreferences": [
+  "cooktop",
+  "oven",
+  "hood",
+  "sink",
+  "fridge"
+ ],
+ "functionalZonePreferences": {
+  "sink_at_window": false,
+  "cooktop_own_wall": false,
+  "island_role": "none"
+ },
+ "counter": {
+  "continuous": true,
+  "corner_joined": null
+ },
+ "materialPreferences": {
+  "upper": "#e9e1d4",
+  "lower": "#5a4130",
+  "tall": "#5a4130",
+  "counter": "#e8dfcf",
+  "backsplash": "#5f6f55",
+  "floor": "#ded6c8",
+  "upper_kind": "matte",
+  "lower_kind": "wood",
+  "tall_kind": "wood",
+  "counter_kind": "stone"
+ },
+ "colorPalette": [
+  "#e9e1d4",
+  "#5a4130",
+  "#5f6f55",
+  "#1f1f1f"
+ ],
+ "finishPreferences": {
+  "matte": true,
+  "indirect_light": true,
+  "notes": [
+   "상부 천장 몰딩(우드)과 다운라이트",
+   "상부장 아래 줄조명",
+   "세로 녹색 타일 백스플래시",
+   "오븐은 쿡탑 아래 하부장 안"
+  ]
+ },
+ "adaptationRules": [
+  "넓은 집이어도 아일랜드를 만들지 않는다",
+  "냉장고는 줄 끝 키큰 칸에"
+ ],
+ "confidence": 0.85,
+ "unknownFields": [
+  "dimensions",
+  "appliance_models",
+  "utilities"
+ ]
+}

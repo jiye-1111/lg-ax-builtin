@@ -69,9 +69,11 @@ def _plan_side(c: dict, z: dict, a: float, b: float, side: str, ends: dict) -> d
     seq = []
     if ends[near] == "wall":
         seq.append(_mod(f"fl_base_{near}", "base", "filler", None, "filler", fw, talls[0]["h"] if talls else BASE_H, 20))
-    for t in talls:
-        seq.append(_mod(t["key"], "base", "tall", t["preset"], t["kind"], t["w"], t["h"], t["d"], sku=t.get("sku"), fill=True,
-                        recommended=bool(t.get("recommended"))))
+    dmax = max((t["d"] for t in talls), default=0)
+    for t in talls:  # 키큰장 블록 앞면을 한 줄로: 가전 장이 아닌 키큰장(팬트리 등)은 블록에서 가장 깊은 장 깊이에 맞춘다
+        host = t["kind"] in ("fridge", "oven_tall")
+        seq.append(_mod(t["key"], "base", "tall", t["preset"], t["kind"], t["w"], t["h"], t["d"] if host else dmax, sku=t.get("sku"), fill=True,
+                        recommended=bool(t.get("recommended")), align_d=not host and dmax > t["d"]))
     core = [_mod(it["key"], "base", ROLE[it["kind"]], it["preset"], it["kind"], it["w"], it.get("h", BASE_H), it.get("d", 600),
                  sku=it.get("sku"), recommended=bool(it.get("recommended")))
             for it in (bs.get("sink"), bs.get("dishwasher")) if it]

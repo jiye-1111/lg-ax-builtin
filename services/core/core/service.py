@@ -40,6 +40,8 @@ from .models import MeasuredDims, Product, Room, Zone
 from .service_addons import AddonMixin
 from .service_assembly import AssemblyMixin
 from .service_layouts import LayoutMixin
+from .service_asm_edit import AsmEditMixin
+from .service_reference import ReferenceMixin
 from .service_cabinet import CabinetMixin
 from .service_combos import ComboMixin
 from .service_cooktop import CooktopMixin
@@ -139,7 +141,7 @@ PLAN_SCALE_OK = (0.9, 1.1)  # 치수가 적힌 도면: 스캔을 이 배율 밖�
 
 
 class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, RunMixin, CooktopMixin, GroupMixin, KitchenMixin,
-              AssemblyMixin, LayoutMixin):
+              AssemblyMixin, LayoutMixin, AsmEditMixin, ReferenceMixin):
     def __init__(self, storage: Path | None = None, catalog: Catalog | None = None, fit_cfg: FitConfig | None = None,
                  stylist=None, product_reader=None):
         self.root = Path(storage or config.storage_dir())

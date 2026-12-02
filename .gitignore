@@ -8,3 +8,6 @@ storage/
 .pytest_cache/
 .cache/
 tests/e2e/out/
+
+# 레퍼런스 사진 원본 (분석 결과 JSON만 data/references에 둔다)
+refs/

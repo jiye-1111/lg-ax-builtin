@@ -1006,15 +1006,26 @@ class CandWallIn(BaseModel):
     roles: list[Literal["tall", "sink", "dishwasher", "cooktop"]] = Field(max_length=4)
     tall_side: Optional[Literal["l", "r"]] = None
     corner: dict[Literal["l", "r"], float] = Field(default_factory=dict)
+    reserve: dict[Literal["l", "r"], float] = Field(default_factory=dict)
     lead: bool = False
+
+
+class PeninsulaIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    side: Literal["l", "r"]
+    len: float = Field(ge=600, le=3000)
 
 
 class CandSpecIn(BaseModel):
     model_config = {"extra": "forbid"}
-    layout: Literal["straight", "l", "u", "galley", "island"]
+    layout: Literal["straight", "l", "u", "galley", "island", "peninsula"]
     walls: list[CandWallIn] = Field(min_length=1, max_length=3)
     island: bool = False
+    peninsula: Optional[PeninsulaIn] = None
+    pantry: bool = False
+    dropped: list[Literal["dishwasher"]] = Field(default_factory=list)
     aisle_mm: Optional[float] = None
+    reference: Optional[dict] = None
 
 
 class CandApplyIn(BaseModel):
@@ -1041,6 +1052,79 @@ def preview_candidate(pid: str, body: CandApplyIn, s: Service = S):
 @app.post("/api/projects/{pid}/assembly/candidates/apply")
 def apply_candidate(pid: str, body: CandApplyIn, s: Service = S):
     return s.assembly_apply_candidate(pid, body.spec.model_dump(exclude_none=True), body.apps.model_dump() if body.apps else None, commit=True)
+
+
+class AsmModuleIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    run_id: str = Field(max_length=40)
+    placement_id: str = Field(max_length=40)
+    action: Literal["resize", "replace", "delete", "lock", "unlock"]
+    w: Optional[float] = Field(None, ge=100, le=3000)
+    preset: Optional[str] = Field(None, max_length=40)
+    mode: Optional[Literal["gap", "expand", "storage"]] = None
+
+
+class AsmFinishIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    front: Optional[str] = Field(None, max_length=40)
+    body: Optional[str] = Field(None, max_length=40)
+    top: Optional[str] = Field(None, max_length=40)
+    handle: Optional[str] = Field(None, max_length=40)
+
+
+class RefApplyIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    reference_id: Optional[str] = Field(None, max_length=40)
+    analysis: Optional[dict] = None
+
+
+@app.get("/api/references")
+def list_references(s: Service = S):
+    return s.references()
+
+
+@app.post("/api/references/analyze")
+async def analyze_reference(file: UploadFile = File(...), s: Service = S):
+    data = await file.read()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(422, "사진은 10MB 아래로 올려 주세요")
+    mime = file.content_type if file.content_type in ("image/jpeg", "image/png", "image/webp") else "image/jpeg"
+    return await run_in_threadpool(s.analyze_reference, data, mime, "upload")
+
+
+@app.post("/api/projects/{pid}/assembly/reference/preview")
+def preview_reference(pid: str, body: RefApplyIn, s: Service = S):
+    return s.assembly_reference(pid, body.reference_id, body.analysis, commit=False)
+
+
+@app.post("/api/projects/{pid}/assembly/reference")
+def apply_reference(pid: str, body: RefApplyIn, s: Service = S):
+    return s.assembly_reference(pid, body.reference_id, body.analysis, commit=True)
+
+
+@app.post("/api/projects/{pid}/assembly/module/preview")
+def preview_asm_module(pid: str, body: AsmModuleIn, s: Service = S):
+    return s.assembly_module(pid, body.model_dump(exclude_none=True), commit=False)
+
+
+@app.post("/api/projects/{pid}/assembly/module")
+def apply_asm_module(pid: str, body: AsmModuleIn, s: Service = S):
+    return s.assembly_module(pid, body.model_dump(exclude_none=True), commit=True)
+
+
+@app.post("/api/projects/{pid}/assembly/finish")
+def asm_finish(pid: str, body: AsmFinishIn, s: Service = S):
+    return s.assembly_finish(pid, body.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/assembly/undo")
+def asm_undo(pid: str, s: Service = S):
+    return s.assembly_undo(pid)
+
+
+@app.post("/api/projects/{pid}/assembly/redo")
+def asm_redo(pid: str, s: Service = S):
+    return s.assembly_undo(pid, redo=True)
 
 
 @app.post("/api/projects/{pid}/assembly/swap/preview")

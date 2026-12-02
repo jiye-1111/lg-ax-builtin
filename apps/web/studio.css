@@ -1481,6 +1481,19 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .hc-apps, .hc-why, .hc-checks { margin: 0; padding-left: 18px; }
 .hc-why small { color: var(--muted, #6b6f75); }
 .hc-card details summary { cursor: pointer; color: #4a4f55; }
+.hc-note { color: #7a5a00; }
+.hc-ex { margin-top: 8px; font-size: 13px; }
+.hc-ex ul { margin: 4px 0 0; padding-left: 18px; }
+.hc-refs { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.hc-refs h4 { margin: 0; font-size: 14px; }
+.hc-refs h4 small { font-weight: 400; color: var(--muted, #6b6f75); margin-left: 6px; }
+.hc-refs .re-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hc-rep ul { margin: 2px 0 4px; padding-left: 18px; }
+.hc-rep.ok b { color: #1e6b3a; }
+.hc-rep.chg b { color: #7a5a00; }
+.hc-rep.ex b { color: #8a1c1c; }
+.re-asm-mod, .re-asm-fin { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
+.re-asm-mod h4, .re-asm-fin h4 { margin: 0; font-size: 13px; }
 .re-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #eef0f2; color: #4a4f55; font-size: 11px; }
 .re-pend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px 6px 12px; margin-bottom: 6px; border-radius: 12px; border: 1.5px dashed var(--lg); background: #fff; font-size: 12.5px; }
 .re-pend > span:first-child { flex: 1 1 auto; align-self: center; }

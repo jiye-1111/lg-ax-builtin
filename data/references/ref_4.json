@@ -1,0 +1,90 @@
+{
+ "schema_version": 1,
+ "analyzed_by": {
+  "source": "사진 직접 분석 (docs/builtin-layout/refs)",
+  "photo_checked": true,
+  "prompt_version": "manual-2026-12-02",
+  "model": null
+ },
+ "referenceId": "ref_4",
+ "title": "11자: 싱크 작업대 + 조리 벽, 끝벽 냉장고·오븐장, 월넛",
+ "layoutPreferences": {
+  "primary": "galley",
+  "alternatives": [
+   "peninsula",
+   "u"
+  ],
+  "confidence": 0.7
+ },
+ "wallFill": {
+  "to_ceiling": true,
+  "continuous_front": true,
+  "appliances_integrated": true
+ },
+ "tallUnitPreferences": {
+  "block": true,
+  "contents": [
+   "fridge",
+   "oven",
+   "storage"
+  ],
+  "position": "side_wall"
+ },
+ "cabinetRules": {
+  "upper": "to_ceiling",
+  "lower": "mixed",
+  "door_style": "flat",
+  "handle": "handleless"
+ },
+ "appliancePreferences": [
+  "sink",
+  "cooktop",
+  "fridge",
+  "oven"
+ ],
+ "functionalZonePreferences": {
+  "sink_at_window": false,
+  "cooktop_own_wall": true,
+  "island_role": "none"
+ },
+ "counter": {
+  "continuous": true,
+  "corner_joined": false
+ },
+ "materialPreferences": {
+  "upper": "#f2f0ea",
+  "lower": "#6b3f2a",
+  "tall": "#6b3f2a",
+  "counter": "#eeeae3",
+  "floor": "#2f3b4a",
+  "upper_kind": "matte",
+  "lower_kind": "wood",
+  "tall_kind": "wood",
+  "counter_kind": "stone"
+ },
+ "colorPalette": [
+  "#6b3f2a",
+  "#eeeae3",
+  "#f2f0ea",
+  "#2f3b4a"
+ ],
+ "finishPreferences": {
+  "matte": true,
+  "indirect_light": null,
+  "notes": [
+   "싱크 쪽 작업대 끝은 상판이 바닥까지 내려오는 폭포형",
+   "어두운 남색 타일 바닥",
+   "흰 세로 줄눈 벽"
+  ]
+ },
+ "adaptationRules": [
+  "마주 보는 벽이 없으면 한 벽 + 끝 키큰장으로"
+ ],
+ "confidence": 0.7,
+ "unknownFields": [
+  "dimensions",
+  "appliance_models",
+  "utilities",
+  "ceiling_height"
+ ]
+}
