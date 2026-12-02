@@ -1356,6 +1356,7 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .re-first .re-first-on { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 .re-first .re-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .re-first .re-chip.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.re-first .re-chip.on small { color: #fff; opacity: .75; }
 .re-first select { width: 100%; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--sheet); font: inherit; font-size: 12.5px; }
 .re-starts { display: flex; flex-wrap: wrap; gap: 8px; }
 .re-start { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 200px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); text-align: left; cursor: pointer; }
