@@ -39,22 +39,35 @@
   - `POST /api/projects/{pid}/groups {ids}` 묶기 (두 개 이상)
   - `DELETE /api/projects/{pid}/groups/{gid}` 풀기 (자리·색 그대로)
   - `POST /api/projects/{pid}/groups/{gid}/move {delta_xz, check}` 한꺼번에 옮기기
+  - `POST /api/projects/{pid}/move-many {ids, delta_xz, check}` 묶지 않고 여러 개 고른 것을 한꺼번에 (그룹 이동과 같은 검사, `move_many`)
 - 그룹 이동은 구성원 각자의 실제 상자로 바깥 물체만 검사하고, 하나라도 막히면 다 같이 그 자리에서 멈춘다. 일부만 옮겨져 저장되는 일은 없다.
 - 고정한 가구가 들어 있으면 그룹을 옮기지 않는다 (안내만).
 - 그룹은 평행 이동만 한다. 돌리기 고리·회전 버튼은 그룹일 때 숨긴다. 돌리려면 풀고 하나씩.
 
 ### 조작
 
-- Ctrl(맥은 ⌘)+클릭: 고르기에 더하기·빼기. 두 개 이상이면 3D 메뉴에 '그룹 만들기 (n)'.
+- Ctrl(맥은 ⌘) 또는 Shift+클릭: 고르기에 더하기·빼기. 3D와 도면 둘 다. 두 개 이상이면 3D 메뉴에 'n개 고름 · 그룹 만들기 · 같이 이동 · n개 삭제 · 고르기 해제'.
+- 여러 개 고른 채로 그중 하나를 끌거나 방향키를 누르면 고른 것이 다 같이 움직인다 (묶지 않아도). 그룹에 든 가구를 고르면 그 그룹 구성원도 같이. 돌리기는 하나만 골랐을 때만.
+- 고른 것 중 고정한 가구가 있으면 같이 옮기지 않고 안내만. 'n개 삭제'는 되돌리기 한 번에 다 돌아온다.
 - Ctrl+G 묶기, Ctrl+Shift+G 풀기. 채팅·검색·치수 입력칸에 글자를 넣는 중에는 단축키가 안 먹는다.
 - 그룹 가구를 누르면 그룹 전체가 골라지고 빨간 윤곽이 뜬다. 메뉴에 '그룹 n개 · 그룹 해제'.
 - 색은 누른 그 장만 바뀐다 (그룹 안에서도 장마다 따로).
-- 되돌리기: 그룹 이동(구성원 자리 한 번에), 묶기, 풀기 모두 한 단계씩.
+- 되돌리기: 그룹 이동(구성원 자리 한 번에), 여러 개 이동, 묶기, 풀기 모두 한 단계씩.
+
+## 3. 가구 치우기
+
+- '가구 치우기'를 켜고 마우스를 올리면 그 가구에만 ✕가 뜬다. 스캔 가구, 창문, 놓은 가구(가구·수납·소품) 모두. 터치 화면은 다 띄운다.
+- 놓은 가구의 ✕는 그 가구를 뺀다(되돌리기로 다시 놓임). 스캔 가구는 숨기고, 창문은 없앤다.
+- '모두 치우기': 스캔 가구 전부 + 놓은 가구(가구·수납·소품)를 한 번에 치운다. 남기는 것은 LG 가전, 벽·문·창·파티션, 맞춤장·벽면 맞춤가구 세트, 가전에 딸린 장, 고정한 것.
+  - `POST /api/projects/{pid}/furniture/clear` → `cleared {token, placements, objects}`. 치운 것은 `scene_state.cleared`(최근 10번)에 그대로 넣어 둔다.
+  - `POST /api/projects/{pid}/furniture/restore {token}` 같은 번호·색·그룹으로 되돌린다. 되돌리기 한 번(`furnClear` 단계), 다시 실행하면 또 치운다.
+  - 치울 게 없으면 422. 다 치운 뒤에는 버튼이 '모두 되돌리기'.
 
 ## 점검
 
 - `uv run pytest tests/unit/test_collide.py tests/integration/test_collide_group.py`
-- 실제 편집기: `node tests/e2e/collide_group.js` (서버를 켠 뒤. 헤드리스로 5분쯤)
+- `uv run pytest tests/integration/test_multi_clear.py` (여러 개 이동, 모두 치우기·되돌리기)
+- 실제 편집기: `node tests/e2e/collide_group.js`, `node tests/e2e/multi_clear.js` (서버를 켠 뒤. 헤드리스로 5분쯤)
 
 ## 아직 안 한 것
 
