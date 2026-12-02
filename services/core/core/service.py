@@ -650,7 +650,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         스캔 그대로의 집(plan/scan_room.json)에서 매번 다시 맞추므로 몇 번을 맞춰도 쌓이지 않는다.
         자리를 못 찾았거나 어림한 도면이면 3D는 스캔 그대로 두고, 못 찾았을 때만 길이가 비슷한 벽끼리 맞춘다.
         """
-        from recommender.planfit import PlanFitError, fit_lengths, fit_openings, outline, snap_shifts
+        from recommender.planfit import plan_structure
         from worker.plan_room import corrections
         from worker.tidy import tidy_openings
 
@@ -662,23 +662,16 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         if pl.found:
             if dims and not (PLAN_SCALE_OK[0] <= pl.scale <= PLAN_SCALE_OK[1]):
                 raise Invalid("도면과 스캔 크기가 너무 달라요. 도면에 맞추기에서 크기를 다시 맞춰 주세요")
+            # 도면 기준 구조: 집 전체 벽·문·창·바닥은 도면으로, 스캔은 가구와 3D 표현에 (지예, 2026-12-02).
+            # 치수가 적힌 도면은 도면 길이 그대로, 어림한 도면은 모양만 도면이고 크기는 스캔에 맞춘다.
             lengths = {}
-            if dims:
-                place = (pl.rot_deg, pl.scale, pl.tx, pl.ty)
-                try:
-                    shifts = snap_shifts(room.walls, plan.walls, *place)
-                    lengths = fit_lengths(room.walls, shifts, scale=pl.scale)
-                except PlanFitError as e:
-                    raise Invalid(str(e))
-                lines = outline(room.walls, shifts)
-                old = {w.wall_id: w for w in room.walls}
-                walls = [w.model_copy(update={"start": tuple(round(v, 4) for v in lines[w.wall_id][0]),
-                                              "end": tuple(round(v, 4) for v in lines[w.wall_id][1])}) for w in room.walls]
-                new = {w.wall_id: w for w in walls}
-                openings = [self._rebase_opening(o, old.get(o.wall_id), new.get(o.wall_id)) for o in room.openings]
-                openings, changed, added = fit_openings(walls, openings, plan.walls, plan.openings, place, add_missing=True)
-                room = tidy_openings(room.model_copy(update={"walls": walls, "openings": openings}))
-            by = "place"
+            place = (pl.rot_deg, pl.scale, pl.tx, pl.ty)
+            heights = sorted(w.scanned.height_m for w in room.walls) or [2.4]
+            walls, openings, added, changed, wall_map = plan_structure(
+                room.walls, room.openings, plan.walls, plan.openings, place, keep_size=dims, height_m=heights[len(heights) // 2])
+            room = tidy_openings(room.model_copy(update={"walls": walls, "openings": openings}))
+            self._remap_walls(p, wall_map)
+            by = "plan"
         else:
             lengths, by = corrections(room, plan), "length"
         fixed = []
@@ -699,6 +692,21 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         self._save_project(p)
         self._rebuild(pid)
         return self.get_project(pid)
+
+    def _remap_walls(self, p: dict, wall_map: dict) -> None:
+        """스캔 벽을 가리키던 놓은 제품·영역·숨긴 벽을 같은 자리 도면 벽으로 옮겨 적는다"""
+        if not wall_map:
+            return
+        ss = p["scene_state"]
+        for x in ss.get("placements") or []:
+            if x.get("wall_id") in wall_map:
+                x["wall_id"] = wall_map[x["wall_id"]]
+        if ss.get("hidden_walls"):
+            ss["hidden_walls"] = [wall_map.get(w, w) for w in ss["hidden_walls"]]
+        for z in self.list_zones(p["project_id"]):
+            if any(w in wall_map for w in z.get("wall_ids") or []):
+                z["wall_ids"] = [wall_map.get(w, w) for w in z["wall_ids"]]
+                self.db.put("zone", z["zone_id"], z, parent=p["project_id"])
 
     @staticmethod
     def _rebase_opening(o, old, new):
