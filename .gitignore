@@ -7,3 +7,4 @@ storage/
 *.egg-info/
 .pytest_cache/
 .cache/
+tests/e2e/out/
