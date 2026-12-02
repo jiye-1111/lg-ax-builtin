@@ -47,6 +47,7 @@ def _facing(a, b) -> bool:
 CONFIRM_RATIO = 0.30   # 스캔과 이만큼 넘게 다르면 벽을 제대로 골랐는지 한 번 묻는다
 REFUSE_RATIO = 3.0     # 세 배 넘게(또는 1/3 아래로) 다르면 받지 않는다
 OUTLIER_RATIO = 0.05   # 잰 벽이 둘 이상일 때 배율 가운데값에서 이만큼 넘게 벗어난 벽은 그 벽만 고친다
+SAME_RATIO = 0.0005    # 1 m에 0.5 mm보다 작게 다르면 배율 1로 본다
 
 
 def needs_confirm(scan_m: float, measured_m: float) -> bool:
@@ -77,6 +78,8 @@ def estimate(walls, plan: bool = False) -> Estimate:
     if not refs:
         return out
     out.scale = round(sum(w.measured.length_m for w in refs) / sum(w.scanned.length_m for w in refs), 5)
+    if abs(out.scale - 1) < SAME_RATIO:  # 줄자로도 못 가르는 차이: 스캔이 맞은 것
+        out.scale = 1.0
     for w in walls:
         m = w.measured
         if m is not None and m.length_m is not None and m.by != ESTIMATED_BY:

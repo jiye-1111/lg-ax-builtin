@@ -502,15 +502,15 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             zs = [q[1] for w in room.walls for q in (w.start, w.end)] or [0.0]
             ss["house_scale_origin"] = [round((min(xs) + max(xs)) / 2, 4), round((min(zs) + max(zs)) / 2, 4)]
         ox, oz = ss["house_scale_origin"]
-        sc = lambda x, z: (round(ox + (x - ox) * f, 4), round(oz + (z - oz) * f, 4))  # noqa: E731
+        sc = lambda x, z: (round(ox + (x - ox) * f, 6), round(oz + (z - oz) * f, 6))  # noqa: E731
         for w in room.walls:
             w.start, w.end = sc(*w.start), sc(*w.end)
         for o in room.openings:
-            o.offset_m, o.width_m = round(o.offset_m * f, 4), round(o.width_m * f, 4)
+            o.offset_m, o.width_m = round(o.offset_m * f, 6), round(o.width_m * f, 6)
         for ob in room.objects:
             x, z = sc(ob.position[0], ob.position[2])
             ob.position = (x, ob.position[1], z)
-            ob.bbox_m = ob.bbox_m.model_copy(update={"w": round(ob.bbox_m.w * f, 4), "d": round(ob.bbox_m.d * f, 4)})
+            ob.bbox_m = ob.bbox_m.model_copy(update={"w": round(ob.bbox_m.w * f, 6), "d": round(ob.bbox_m.d * f, 6)})
         for x in ss.get("placements") or []:
             x["center_xz"] = list(sc(*x["center_xz"]))
         for q in (ss.get("object_poses") or {}).values():
