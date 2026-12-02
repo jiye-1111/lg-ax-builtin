@@ -679,7 +679,7 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             w = room.wall(wall_id)
             if w.measured and w.measured.length_m is not None and w.measured.by not in ("floorplan", reference.ESTIMATED_BY):
                 continue
-            if abs(length - w.scanned.length_m) > reference.off_limit(w.scanned.length_m):
+            if abs(length - w.scanned.length_m) > max(0.5, 0.2 * w.scanned.length_m):  # 50 cm(또는 20%) 넘게 다르면 다른 벽
                 continue
             old = w.measured or MeasuredDims()
             w.measured = MeasuredDims(length_m=length, height_m=old.height_m, depth_m=old.depth_m, by="floorplan", at=now())
