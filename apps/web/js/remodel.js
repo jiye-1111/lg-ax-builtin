@@ -45,11 +45,18 @@ const APP_MAX_W = 1100;
 const MAX_DOTS = 5; // 카드에 보이는 색 동그라미 수 (나머지는 상세 창에서)
 const WALL_SKUS = new Set(["decor:window", "decor:glassdoor"]); // 벽에 끼우는 창·유리문은 벽 방향 그대로라 회전 고리를 안 띄운다
 const DOOR_SKU = "decor:door"; // 벽에 다는 문: 앞이 비어야 열린다 (서버 판정 front_blocked)
+const GRP_ICON = {
+  kitchen: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M6 9.5h12M9 5.5v2M9 12.5v3"/></svg>',
+  laundry: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><circle cx="12" cy="13.5" r="4.5"/><path d="M7.5 5.5h2"/></svg>',
+  living: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg>',
+  air: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/></svg>',
+};
 const CATS_CLIP_PX = 72; // 품목 칩 두 줄 높이 (studio.css .cat-chips.clip과 같은 값)
 
 export async function customer(pid) {
   const token = new URLSearchParams(location.hash.split("?")[1] || "").get("t");
   const saved = uiState(pid); // 다른 화면에 다녀와도 보던 그대로
+  let leaveProbe = () => {}; // 화면이 다 준비되기 전에 마우스가 3D 밖으로 나가도 오류가 나지 않게 (준비가 끝나면 아래에서 바꾼다)
   $app.innerHTML = `
     <div class="studio" data-view="3d">
       <header class="studio-head">
@@ -70,6 +77,10 @@ export async function customer(pid) {
           <nav class="lib-tabs" id="libTabs" role="tablist" aria-label="카테고리">
             <button role="tab" data-tab="all">전체</button><button role="tab" data-tab="lg">LG 가전</button><button role="tab" data-tab="furniture">가구</button><button role="tab" data-tab="storage">수납</button><button role="tab" data-tab="kitchen" title="빌트인 주방">주방</button><button role="tab" data-tab="decor">소품</button><button role="tab" data-tab="finish">벽지·바닥</button></nav>
           <section class="decor-lib" id="decorLib" aria-label="벽체·가구·수납·소품·벽지·바닥"></section>
+          <!-- 대분류(주방·세탁·TV·공기)를 먼저 고르고, 그 안의 품목을 바로 아래 줄에서 고른다 (LGE.COM·삼성닷컴·다나와와 같은 순서) -->
+          <section class="grp-pick lg-part" id="grpPick" aria-label="가전 대분류"></section>
+          <div class="cat-row lg-part" id="catRow" hidden><div class="chips cat-chips" id="cats" aria-label="가전 종류"></div>
+            <button class="linklike cats-more" id="catsMore" aria-expanded="false" hidden>품목 더 보기</button></div>
           <div class="lib-head lg-part"><h2>LG 가전</h2>
             <button class="primary small app-only" id="orderMini" hidden>구매·설치 신청</button>
             <button class="ghost small app-only" id="libMore" aria-expanded="false">전체 보기</button></div>
@@ -78,10 +89,8 @@ export async function customer(pid) {
             <summary><span class="fbox-t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>필터</span><span class="fbox-n" id="filterN" hidden></span><span class="fbox-arrow" aria-hidden="true"></span></summary>
             <section class="fsec" aria-labelledby="fInstall"><h3 id="fInstall">설치 방식</h3>
               <div class="seg2" id="installSeg" role="group" aria-label="설치 방식"></div></section>
-            <section class="fsec" aria-labelledby="fCat"><h3 id="fCat">품목</h3>
-              <div class="ask" id="ask" aria-label="공간 용도"></div>
-              <div class="chips cat-chips" id="cats" aria-label="가전 종류"></div>
-              <button class="linklike cats-more" id="catsMore" aria-expanded="false" hidden>품목 더 보기</button></section>
+            <section class="fsec" aria-labelledby="fCat"><h3 id="fCat">놓을 공간</h3>
+              <div class="ask" id="ask" aria-label="공간 용도"></div></section>
             <section class="fsec budget" id="budget" hidden aria-labelledby="fPrice"><h3 id="fPrice">가격 범위</h3>
               <div class="budget-io">
                 <label><span>최소 가격</span><span class="won-in"><input id="pLoIn" type="text" inputmode="numeric" autocomplete="off" aria-label="최소 가격 (만 원)"><i>만원</i></span></label>
@@ -524,7 +533,7 @@ export async function customer(pid) {
     onHover: (p) => { hovering = true; follow(p); probeWifi(p); },
     wantHoverHit: () => furnPick,
     onHoverHit: (h) => furnHover(h),
-    onLeave: () => { hovering = false; hideProbe(); if (armed) ghost(null); if (armedRouter) viewer.routerFollow(null); if (armedStart) viewer.personFollow(null); },
+    onLeave: () => { hovering = false; leaveProbe(); },
     // 문 열리는 모델이 늦게 도착했으면, 고른 그 제품(또는 그것을 넣은 장) 패널을 다시 그려 '문 열어 보기'를 띄운다
     onRig: (id) => { const x = selPl && project?.scene_state.placements.find((q) => q.placement_id === selPl); if (x && (x.placement_id === id || (x.cab && project.scene_state.placements.some((q) => q.placement_id === id && q.in_cab === x.placement_id)))) renderInspector(); },
     onClick: ({ hit, point, event }) => {
@@ -1008,14 +1017,20 @@ export async function customer(pid) {
   const rank = (c) => (ORDER.indexOf(c) < 0 ? 999 : ORDER.indexOf(c));
   const catsFor = (pu) => [...new Set(catalog.filter((p) => (p.demo_only || (p.listed !== false && (!catalog.some((x) => x.sale_status) || p.sale_status === "ACTIVE" || p.sale_status === "SOLD_OUT"))) && (!pu || (p.zone_fit || []).includes(pu))).map((p) => p.category))].sort((a, b) => rank(a) - rank(b));
   const USES = Object.keys(USE).filter((k) => catsFor(k).length);
+  const GROUPS = CATEGORY_GROUP.map(([k]) => k);
+  const catGroupOf = (c) => CATEGORY_GROUP.find(([, , cs]) => cs.includes(c))?.[0] || "";
+  let grp = GROUPS.includes(saved.grp) ? saved.grp : ""; // "": 대분류를 안 골랐으면 전체
   let use = USES.includes(saved.use) ? saved.use : ""; // "": 용도를 안 골랐으면 전체
   let sel = saved.sel && typeof saved.sel === "object" ? saved.sel : {};
   if (!catsFor(use).includes(cat)) cat = "";
-  const inScope = (c) => (cat ? c === cat : !use || catsFor(use).includes(c));
+  if (cat && grp && catGroupOf(cat) !== grp) cat = "";
+  const inGrp = (c) => !grp || catGroupOf(c) === grp;
+  const inScope = (c) => (cat ? c === cat : (!use || catsFor(use).includes(c)) && inGrp(c));
   const setScope = (patch) => {
+    if ("grp" in patch) { grp = patch.grp; cat = ""; sel = sel.install ? { install: sel.install } : {}; catsOpen = false; }
     if ("use" in patch) { use = patch.use; cat = ""; sel = {}; }
     if ("cat" in patch) { cat = patch.cat; sel = sel.install ? { install: sel.install } : {}; }
-    saveUiState(pid, { use, cat, sel });
+    saveUiState(pid, { grp, use, cat, sel });
     renderCats(); renderLib();
   };
   const renderCats = () => {
@@ -1023,8 +1038,15 @@ export async function customer(pid) {
     const ask = document.getElementById("ask");
     ask.innerHTML = `<p class="ask-q">이 공간을 어떤 용도로 쓰실 건가요?</p><div class="chips use-chips">${USES.map((k) => `<button class="chip ${use === k ? "on" : ""}" data-use="${esc(k)}" aria-pressed="${use === k}">${esc(USE[k])}</button>`).join("")}</div>`;
     ask.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => setScope({ use: use === b.dataset.use ? "" : b.dataset.use })));
-    document.getElementById("cats").innerHTML = catsFor(use || "").map((c) => `<button class="chip ${cat === c ? "on" : ""}" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc(CATEGORY[c] || c)}</button>`).join("");
-    document.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => setScope({ cat: cat === b.dataset.cat ? "" : b.dataset.cat })));
+    // 대분류 타일: 그 분류 안의 모델 수. 다시 누르면 전체로
+    const famN = (g) => shop.filter((f) => catGroupOf(f.category) === g && (!use || catsFor(use).includes(f.category))).length;
+    const gp = document.getElementById("grpPick");
+    gp.innerHTML = `<div class="grp-grid" role="group" aria-label="가전 대분류">${CATEGORY_GROUP.map(([k, label]) => { const n = famN(k); return `<button class="grp ${grp === k ? "on" : ""}" data-grp="${k}" aria-pressed="${grp === k}" ${n ? "" : "disabled"}>${GRP_ICON[k] || ""}<b>${esc(label)}</b><span>${n}</span></button>`; }).join("")}</div>`;
+    gp.querySelectorAll("[data-grp]").forEach((b) => (b.onclick = () => setScope({ grp: grp === b.dataset.grp ? "" : b.dataset.grp })));
+    document.getElementById("catRow").hidden = !grp;
+    const inG = catsFor(use || "").filter(inGrp);
+    document.getElementById("cats").innerHTML = (grp ? `<button class="chip ${cat ? "" : "on"}" data-cat="" aria-pressed="${!cat}">전체</button>` : "") + inG.map((c) => `<button class="chip ${cat === c ? "on" : ""}" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc(CATEGORY[c] || c)}</button>`).join("");
+    document.querySelectorAll("#cats [data-cat]").forEach((b) => (b.onclick = () => setScope({ cat: cat === b.dataset.cat ? "" : b.dataset.cat })));
     syncCatsMore();
   };
   // 품목이 많으면 두 줄만 보이고 나머지는 '품목 더 보기'로 (고른 품목이 가려져 있으면 펼쳐 둔다)
@@ -1134,7 +1156,7 @@ export async function customer(pid) {
   const filterState = () => ({ cat, sel, budget, fW: fWEl.value, fH: fHEl.value, q: qEl.value.trim() });
   const setFilterState = (st) => {
     const catChanged = st.cat !== cat;
-    cat = st.cat; sel = st.sel; budget = st.budget; fWEl.value = st.fW; fHEl.value = st.fH; qEl.value = st.q;
+    cat = st.cat; if (cat && grp && catGroupOf(cat) !== grp) grp = catGroupOf(cat); sel = st.sel; budget = st.budget; fWEl.value = st.fW; fHEl.value = st.fH; qEl.value = st.q;
     saveUiState(pid, { cat, sel });
     if (catChanged) renderCats();
     renderLib();
@@ -3538,6 +3560,7 @@ export async function customer(pid) {
   // 처음에 "어디서 출발할까요?"를 묻고, 마우스를 따라오는 사람을 놓은 자리에서 가전 앞까지 걸어 본다.
   // 길이 막혀 못 가는 제품에는 3D에 ✕가 뜨고, 누르면 그 제품을 뺀다. 싱크대는 가구(수납)에서 놓는다.
   let armedStart = false, flowBlocked = [];
+  leaveProbe = () => { hideProbe(); if (armed) ghost(null); if (armedRouter) viewer.routerFollow(null); if (armedStart) viewer.personFollow(null); };
   const flowX = document.getElementById("flowX");
   const clearFlowX = () => { flowBlocked = []; flowX.innerHTML = ""; };
   const drawFlowX = (ids) => {
