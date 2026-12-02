@@ -89,6 +89,8 @@ def test_B_l_shape_ceiling_pantry_to_glass_colour_keeps_counter_and_corner(env):
                        for x in ups)  # 천장까지 (장 + 마감판)
     pantry = next(cb for r_ in a["runs"] for cb in r_["cabinets"] if cb.get("preset") == "tall_pantry")
     runp = next(r_ for r_ in a["runs"] if any(cb["placement_id"] == pantry["placement_id"] for cb in r_["cabinets"]))
+    fridge_h = next(by[cb["placement_id"]]["cab"]["outer_mm"]["h"] for cb in runp["cabinets"] if cb["kind"] == "fridge")
+    assert by[pantry["placement_id"]]["cab"]["outer_mm"]["h"] == pytest.approx(fridge_h)  # 키큰장 블록 윗면도 한 줄 (배포 사이트: 팬트리 2,280·냉장고장 2,269)
     out = c.post(f"/api/projects/{pid}/assembly/module", json={"run_id": runp["run_id"], "placement_id": pantry["placement_id"],
                                                                 "action": "replace", "preset": "tall_glass"})
     assert out.status_code == 200, out.text
@@ -98,6 +100,7 @@ def test_B_l_shape_ceiling_pantry_to_glass_colour_keeps_counter_and_corner(env):
     assert by2[pantry["placement_id"]]["cab"]["kind"] == "glass_tall"
     fridge_d = next(by2[cb["placement_id"]]["cab"]["outer_mm"]["d"] for r_ in a2["runs"] for cb in r_["cabinets"] if cb["kind"] == "fridge")
     assert by2[pantry["placement_id"]]["cab"]["outer_mm"]["d"] == pytest.approx(fridge_d)  # 키큰장 블록 앞면 한 줄 (바꾼 뒤에도)
+    assert by2[pantry["placement_id"]]["cab"]["outer_mm"]["h"] == pytest.approx(fridge_h)  # 유리장(기본 2,080)으로 바꿔도 높이 그대로
     assert all(by2[cb["placement_id"]]["cab"]["finish"]["front"] == "walnut" for r_ in a2["runs"] for cb in r_["cabinets"])
     for r_ in a2["runs"]:
         assert r_["finishes"]["countertops"], r_["wall_id"]  # 상판 유지
@@ -145,6 +148,13 @@ def test_D_fridge_without_room_keeps_clearance_and_says_so(env):
         rep2 = c.get(f"/api/projects/{pid}/runs/{run2['run_id']}").json()
         fid2 = next(cb["placement_id"] for cb in run2["cabinets"] if cb["module_id"] == "fridge1")
         assert next(f for f in rep2["fit"] if f["id"] == fid2)["verdict"] in ("unknown", "no_fit", "conditional")  # 통과로 보이지 않는다
+        # 기준 없는 모델로 바꿔도 장은 설계안 폭 그대로 다시 만들어져 옆 장과 겹치지 않는다 (배포 사이트에서 994 장이 남아 옆 장과 36 mm 겹쳤다)
+        by = {x["placement_id"]: x for x in c.get(f"/api/projects/{pid}").json()["scene_state"]["placements"]}
+        fmod = next(cb for cb in run2["cabinets"] if cb["module_id"] == "fridge1")
+        assert by[fid2]["cab"]["outer_mm"]["w"] == pytest.approx(fmod["w"]) and fmod["min_w"] == pytest.approx(fmod["w"])
+        assert by[fid2]["cab"]["outer_mm"]["w"] > 914 + 30  # 그래도 제품(914)보다 넓다
+        assert not [x for x in by[fid2]["reasons"] if x["code"] == "overlaps_placement"]
+        assert contiguous(run2)
     else:
         assert res["kept"] and res["plan"]["issues"]  # 안 들어가면 바꾸지 않고 까닭
         assert asm(c, pid)["runs"][0]["apps"]["fridges"][0]["sku"] != big

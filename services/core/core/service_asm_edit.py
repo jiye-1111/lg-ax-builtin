@@ -156,8 +156,9 @@ class AsmEditMixin:
                 if r.get("_preset"):
                     row["preset"] = r["_preset"]
                     row["outer_mm"] = {"w": widths.get(r["id"], cfgs[r["id"]]["outer_mm"]["w"])}
-                    if (KINDS[cfgs[r["id"]]["kind"]].get("band") or "base") == "tall":  # 키큰장끼리 바꾸면 앞면(깊이)은 그대로
+                    if (KINDS[cfgs[r["id"]]["kind"]].get("band") or "base") == "tall":  # 키큰장끼리 바꾸면 앞면(깊이)·윗면(높이)은 그대로
                         row["outer_mm"]["d"] = cfgs[r["id"]]["outer_mm"]["d"]
+                        row["outer_mm"]["h"] = cfgs[r["id"]]["outer_mm"]["h"]
                 spec_rows[t].append(row)
         rep = self._run_apply(room, p, {"run_id": run["run_id"], "wall_id": run["wall_id"], "absolute": True, "rows": spec_rows}, True)
         bad = [i["label"] for i in rep["issues"] if i["level"] == "no"]

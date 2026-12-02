@@ -141,8 +141,14 @@ class AssemblyMixin:
                 row["parts"] = parts
             if m["role"] in ("storage", "prep", "upper"):  # 가변 모듈: 폭(상부는 높이까지)은 계산한 값
                 row["outer_mm"] = {"w": m["w"], **({"h": m["h"]} if m["tier"] == "wall" else {})}
+            elif m["kind"] in KINDS and KINDS[m["kind"]].get("host"):
+                # 가전 장: 계획에 쓴 외경(_asm_item = 모델 공식 기준, 없으면 프리셋 기본) 그대로. 안 넘기면 이어 쓰는 장은
+                # 예전 모델 치수가 남아(기준 없는 모델은 suggest가 None) 옆 장과 겹친다
+                row["outer_mm"] = {"w": m["w"], "h": m["h"], "d": m["d"]}
             if m.get("align_d"):  # 키큰장 블록 앞면 맞추기 (냉장고장 깊이로)
                 row["outer_mm"] = {**row.get("outer_mm", {}), "d": m["d"]}
+            if m.get("align_h"):  # 키큰장 블록 윗면 맞추기 (가전 장 높이로)
+                row["outer_mm"] = {**row.get("outer_mm", {}), "h": m["h"]}
             if m.get("base_mm") is not None and m["tier"] == "wall":
                 row["base_mm"] = m["base_mm"]
             if m.get("sku"):

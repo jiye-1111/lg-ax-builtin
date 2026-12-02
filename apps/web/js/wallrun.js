@@ -3,7 +3,7 @@
 // 자리·사용 폭·문제·판정·필수 구성은 서버가 계산한다. 여기서는 그리고, 고친 값을 모아 보낸다.
 import { bayCardHtml } from "./baycard.js";
 import { esc } from "./core.js";
-import { firstChips, josa, nextState, placeable, snapS } from "./wallbuild.js";
+import { firstChips, josa, nextState, placeable, snapS, swapKinds } from "./wallbuild.js";
 
 const TIERS = ["base", "wall"];
 const TIER_KO = { base: "하부·키큰장", wall: "상부장" };
@@ -567,10 +567,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     const q = st.sel?.type === "mod" && find(st.sel.uid);
     const cab = q && ar.cabinets.find((c) => c.placement_id === q.m._pid);
     const host = cab && ["fridge", "dishwasher", "cooktop_base", "oven_tall"].includes(cab.kind);
-    const band = cab && (cab.tier === "wall" ? "wall" : "base");
-    const kinds = cab && P.presets.filter((p) => !p.bay && !ctx.kinds[p.kind]?.host && (ctx.kinds[p.kind]?.band === "wall" ? "wall" : "base") === band
-      && !["corner", "island_storage", "tvwall", "low", "low_wall", "counter", "filler", "end_panel"].includes(p.kind)
-      && (band === "wall" || ((ctx.kinds[p.kind]?.band === "tall") === (cab.type === "tall"))) && !String(p.id).startsWith("living_")); // 키큰장은 키큰장끼리(팬트리 ↔ 유리장), 하부장은 하부장끼리
+    const kinds = cab && swapKinds(P.presets, ctx.kinds, cab); // 키큰장은 키큰장끼리(팬트리 ↔ 유리장), 하부장은 하부장끼리
     const mod = !cab ? "" : cab.type === "filler" ? `<p class="hint-sm">틈막이판은 옆 장·벽에 맞춰 자동으로 정해져요</p>` : `<div class="re-asm-mod"><h4>고른 장 <small>${esc(ROLE_KO[cab.type] || cab.type)} · ${n0(cab.w)} mm${cab.locked ? " · 잠김" : ""}</small></h4>
       ${host ? `<p class="hint-sm">가전 장 폭은 가전 모델 기준으로 정해져요. 위에서 가전을 바꿔 주세요</p>` : `
       <label class="re-sel"><span>폭 (mm)</span><input type="number" id="reAsmW" value="${Math.round(cab.w)}" min="${Math.round(cab.min_w)}" max="${Math.round(cab.max_w)}" step="10" ${cab.locked ? "disabled" : ""}><button class="ghost small" id="reAsmWOk" ${cab.locked ? "disabled" : ""}>폭 바꾸기</button></label>

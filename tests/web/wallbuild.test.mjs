@@ -2,7 +2,7 @@
 // 정면도 좌표 s(mm): 방 안에서 벽을 봤을 때 왼쪽 끝 0.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { josa, snapS, placeable, nextState, firstChips } from "../../apps/web/js/wallbuild.js";
+import { josa, snapS, placeable, nextState, firstChips, swapKinds } from "../../apps/web/js/wallbuild.js";
 
 test("끌어 옮길 때 옆 장 모서리 가까이 가면 붙고, 아니면 10 mm 단위로", () => {
   const others = [[0, 600], [1500, 2100]];
@@ -46,4 +46,23 @@ test("먼저 넣을 가전 칩: 빌트인으로 넣을 수 있는 가전만, 같
     { sku: "DW_BI", id: "d", count: 2 },
     { sku: "FIT_MAX", id: "e", count: 1 },
   ]);
+});
+
+// 편집기 '고른 장 → 종류': 서버 kinds는 host가 늘 배열이라(빈 배열도) 빈 배열을 '가전 장 아님'으로 봐야 한다.
+// 배포 사이트에서 host: [] 때문에 목록이 늘 비어 팬트리를 유리장으로 못 바꿨다.
+test("swapKinds: 키큰장은 키큰장끼리, 하부장은 하부장끼리, 가전 장·거실장은 빼고", () => {
+  const kinds = {
+    tall: { band: "tall", host: [] }, glass_tall: { band: "tall", host: [] }, base: { band: "base", host: [] },
+    drawer: { band: "base", host: [] }, glass_wall: { band: "wall", host: [] }, wall: { band: "wall", host: [] },
+    fridge: { band: "tall", host: ["refrigerator"] },
+  };
+  const presets = [
+    { id: "tall_pantry", kind: "tall" }, { id: "tall_glass", kind: "glass_tall" }, { id: "living_glass", kind: "glass_tall" },
+    { id: "base_door", kind: "base" }, { id: "base_drawer3", kind: "drawer" }, { id: "wall_glass", kind: "glass_wall" },
+    { id: "wall_door", kind: "wall" }, { id: "bay_fridge", kind: "fridge", bay: true },
+  ];
+  const ids = (cab) => swapKinds(presets, kinds, cab).map((p) => p.id);
+  assert.deepEqual(ids({ type: "tall", tier: "base", preset: "tall_pantry" }), ["tall_glass"]);
+  assert.deepEqual(ids({ type: "storage", tier: "base", preset: "base_door" }), ["base_drawer3"]);
+  assert.deepEqual(ids({ type: "upper", tier: "wall", preset: "wall_door" }), ["wall_glass"]);
 });

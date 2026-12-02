@@ -57,3 +57,17 @@ export function firstChips(placed, fits) {
   }
   return [...out.values()];
 }
+
+// 편집기 '고른 장 → 종류'에 넣을 프리셋: 가전 장(host가 있는 종류)·베이·거실장·자동 마감 부재는 빼고,
+// 상부장은 상부장끼리, 하부 줄은 키큰장은 키큰장끼리(팬트리 ↔ 유리장)·하부장은 하부장끼리. 지금 프리셋은 뺀다.
+// host는 서버가 늘 배열로 준다(빈 배열 = 가전 장 아님)
+const NO_SWAP = ["corner", "island_storage", "tvwall", "low", "low_wall", "counter", "filler", "end_panel"];
+export function swapKinds(presets, kinds, cab) {
+  const band = cab.tier === "wall" ? "wall" : "base";
+  return presets.filter((p) => {
+    const k = kinds[p.kind];
+    if (p.bay || k?.host?.length || NO_SWAP.includes(p.kind) || String(p.id).startsWith("living_") || p.id === cab.preset) return false;
+    if ((k?.band === "wall" ? "wall" : "base") !== band) return false;
+    return band === "wall" || (k?.band === "tall") === (cab.type === "tall");
+  });
+}
