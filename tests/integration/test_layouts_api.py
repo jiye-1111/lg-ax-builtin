@@ -51,6 +51,15 @@ def test_candidates_without_ai_are_distinct_and_valid(c, pid, cands):
     assert [x["id"] for x in again["candidates"]] == [x["id"] for x in got]  # 같은 집이면 같은 결과
 
 
+def test_no_combo_because_of_scanned_furniture_says_what_to_do(c):
+    with open(REAL, "rb") as f:  # 스캔 가구를 숨기지 않은 집 (고객이 처음 여는 그대로)
+        pid = c.post("/api/projects", files={"file": ("home.usdz", f)}, data={"scanned_by": "customer"}).json()["project_id"]
+    r = c.post(f"/api/projects/{pid}/assembly/candidates", json={}).json()
+    if r["candidates"]:
+        pytest.skip("이 스캔은 가구가 있어도 조합이 나와요")
+    assert "가구 치우기" in r["note"]
+
+
 def test_preview_saves_nothing_and_apply_saves_independent_design(c, pid, cands):
     best = cands["candidates"][0]
     before = pls(c, pid)

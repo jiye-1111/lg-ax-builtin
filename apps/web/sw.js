@@ -1,5 +1,5 @@
 // 서비스 워커: 화면 파일과 three.js는 캐시에서 먼저, API는 항상 서버에서 받는다.
-const VERSION = "lgb-shell-v145"; // 할인 시트 쿠폰·카드 할인 표시
+const VERSION = "lgb-shell-v146"; // 추천 조합 0개일 때 까닭(벽 앞 가구)과 할 일 (할인 시트 v145 다음)
 const SHELL = [
   "./", "./index.html", "./config.js", "./style.css", "./studio.css", "./polish.css", "./app.js", "./manifest.webmanifest",
   "./js/core.js", "./js/viewer.js", "./js/room3d.js", "./js/plan.js", "./js/pages.js", "./js/remodel.js", "./js/install.js", "./js/finishes.js", "./js/account.js", "./js/josa.js", "./js/options.js", "./js/filters.js", "./js/measure.js", "./js/guide.js", "./js/tour.js", "./js/combos.js", "./js/hauni.js", "./js/kitchenplan.js", "./js/snap.js", "./js/collide.js", "./js/gapnote.js", "./js/energy.js", "./js/surface.js", "./js/cabinet.js", "./js/cabinet3d.js", "./js/kitchen.js", "./js/wallrun.js", "./js/homecombos.js", "./js/wallbuild.js", "./js/baycard.js", "./js/hoodcard.js", "./js/planfit.js", "./js/planmath.js", "./js/rigs/g646.js",
