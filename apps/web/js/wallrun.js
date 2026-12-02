@@ -3,7 +3,7 @@
 // 자리·사용 폭·문제·판정·필수 구성은 서버가 계산한다. 여기서는 그리고, 고친 값을 모아 보낸다.
 import { bayCardHtml } from "./baycard.js";
 import { esc } from "./core.js";
-import { josa, nextState, placeable, snapS } from "./wallbuild.js";
+import { firstChips, josa, nextState, placeable, snapS } from "./wallbuild.js";
 
 const TIERS = ["base", "wall"];
 const TIER_KO = { base: "하부·키큰장", wall: "상부장" };
@@ -455,7 +455,7 @@ export function openRunEditor(mount, ctx, start = {}) {
   const bays = () => P.presets.filter((p) => p.bay && ctx.kinds[p.kind]?.host?.length && p.kind !== "hood_cab");
   const bayFor = (cat) => bays().find((p) => ctx.kinds[p.kind].host.includes(cat));
   const firstHtml = () => {
-    const placed = ctx.placed().filter((x) => !x.cab && !x.in_cab && !String(x.sku).startsWith("decor:") && bayFor(ctx.category(x.sku)));
+    const placed = firstChips(ctx.placed(), (sku) => ctx.builtIn(sku) && !!bayFor(ctx.category(sku)));
     const pick = st.firstPick;
     const opts = bays().map((b) => {
       const cand = ctx.candidates(b.kind);
@@ -465,7 +465,7 @@ export function openRunEditor(mount, ctx, start = {}) {
       <h4>먼저 넣을 빌트인 가전 <small>선택</small></h4>
       ${pick ? `<p class="re-first-on"><b>${esc(pick.label)}</b> 칸부터 시작해요 <button class="ghost small" id="reFirstClear">빼기</button></p>`
         : `<p>고르면 벽을 누를 때 그 가전이 들어갈 장부터 미리 보여 줘요. 안 고르면 빈 벽에서 시작해요.</p>`}
-      ${placed.length ? `<div class="re-chips">${placed.map((x) => `<button class="re-chip${pick?.id === x.placement_id ? " on" : ""}" data-first-id="${esc(x.placement_id)}">놓은 ${esc(ctx.nameOf(x.sku))}</button>`).join("")}</div>` : ""}
+      ${placed.length ? `<div class="re-chips">${placed.map((c) => `<button class="re-chip${pick?.id === c.id ? " on" : ""}" data-first-id="${esc(c.id)}">놓은 ${esc(ctx.nameOf(c.sku))}${c.count > 1 ? ` <small>×${c.count}</small>` : ""}</button>`).join("")}</div>` : ""}
       <select id="reFirstSku" aria-label="넣을 빌트인 가전 모델 고르기"><option value="">${placed.length ? "다른 모델 고르기" : "모델 고르기"}</option>${opts}</select></div>`;
   };
   const wallStep = () => `<div class="re-step"><h3>어느 벽을 꾸밀까요?</h3><p>3D에서 벽을 누르면 그 벽을 편집해요. 장은 생기지 않고, 이미 놓은 장과 냉장고는 그대로 불러와요.</p>${firstHtml()}</div>`;

@@ -255,3 +255,14 @@ def test_complicated_plans_are_not_a_reason_to_stop():
     from core.plan_read import SYSTEM
 
     assert "복잡" in SYSTEM and "readable=false로 하지 않는다" in SYSTEM
+
+
+@pytest.mark.parametrize("reason", ["평면도가 아닌 사진이라 벽 좌표를 정할 수 없습니다",
+                                    "너무 흐려서 벽을 알아보기 어렵습니다",
+                                    "이미지 크기가 작아 정확히 볼 수 없습니다",
+                                    "제품 사진이라 도면이 아니에요"])
+def test_not_a_plan_or_blurry_is_not_asked_again(monkeypatch, reason):
+    # 다시 물으면 '어림해도 된다'는 말에 없는 벽을 지어내서 집을 만들어 버린다
+    monkeypatch.delenv("PLAN_AI_TILES", raising=False)
+    c = TwoAnswers(PlanRead(readable=False, scale_from="none", reason=reason), box())
+    assert read_plan(b"x", "image/png", client=c, provider="openai").readable is False and len(c.calls) == 1

@@ -2,7 +2,7 @@
 // 정면도 좌표 s(mm): 방 안에서 벽을 봤을 때 왼쪽 끝 0.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { josa, snapS, placeable, nextState } from "../../apps/web/js/wallbuild.js";
+import { josa, snapS, placeable, nextState, firstChips } from "../../apps/web/js/wallbuild.js";
 
 test("끌어 옮길 때 옆 장 모서리 가까이 가면 붙고, 아니면 10 mm 단위로", () => {
   const others = [[0, 600], [1500, 2100]];
@@ -32,4 +32,18 @@ test("조사는 받침을 따른다", () => {
   assert.equal(josa("선반형 팬트리", "을를"), "선반형 팬트리를");
   assert.equal(josa("싱크 하부장 800", "을를"), "싱크 하부장 800을");
   assert.equal(josa("냉장고 위 수납장", "을를"), "냉장고 위 수납장을");
+});
+
+test("먼저 넣을 가전 칩: 빌트인으로 넣을 수 있는 가전만, 같은 모델은 하나로 묶어 개수를 붙인다", () => {
+  const placed = [
+    { placement_id: "a", sku: "FRIDGE_GEN" }, { placement_id: "b", sku: "FRIDGE_GEN" }, { placement_id: "c", sku: "FRIDGE_GEN" },
+    { placement_id: "d", sku: "DW_BI" }, { placement_id: "e", sku: "FIT_MAX" },
+    { placement_id: "f", sku: "DW_BI" },
+    { placement_id: "g", sku: "decor:sofa" }, { placement_id: "h", sku: "CAB", cab: { kind: "base" } }, { placement_id: "i", sku: "DW_BI", in_cab: "h" },
+  ];
+  const fits = (sku) => sku === "DW_BI" || sku === "FIT_MAX"; // 빌트인·빌트인 핏이고 들어갈 칸이 있는 것
+  assert.deepEqual(firstChips(placed, fits), [
+    { sku: "DW_BI", id: "d", count: 2 },
+    { sku: "FIT_MAX", id: "e", count: 1 },
+  ]);
 });

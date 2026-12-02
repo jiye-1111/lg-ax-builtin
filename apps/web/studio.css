@@ -276,7 +276,7 @@
 .studio.app .lib-side { gap: 8px; }
 .studio.app .lib-head { align-items: center; gap: 6px; }
 .studio.app .lib-head h2 { font-size: 15px; }
-.studio.app:not(.lib-open) :is(#libCount, #sortBy, #q, #ask, #cats, #moreFilter, #lib) { display: none; }
+.studio.app:not(.lib-open) :is(#libCount, #sortBy, #q, #moreFilter, #lib) { display: none; }
 .studio.app:not(.lib-open) .lib:has(#sugg[hidden]) #lib { display: grid; max-height: 22dvh; }
 .studio.app .sugg { padding: 8px; }
 .studio.app .sugg ul { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; scroll-snap-type: x mandatory; }
@@ -689,12 +689,6 @@ details[open] > summary > .fbox-arrow { transform: rotate(225deg) translate(-2px
 .seg2 button:disabled { opacity: .4; cursor: default; }
 
 /* ③ 품목 */
-.fsec .ask { margin-bottom: 8px; font-size: 12.5px; }
-.fsec .ask:empty { display: none; }
-.fsec .ask p { margin: 0 0 6px; }
-.fsec .cat-chips { gap: 5px; }
-.fsec .cat-chips:empty { display: none; }
-.fsec .cat-chips.clip { max-height: 72px; overflow: hidden; }
 .fsec .chip { padding: 5px 11px; font-size: 12.5px; }
 .fsec .chip:not(.on) { background: var(--sheet); }
 .cats-more { margin-top: 6px; font-size: 12px; }
@@ -786,14 +780,8 @@ details[open] > summary > .fbox-arrow { transform: rotate(225deg) translate(-2px
 .cats-more[hidden] { display: none; }
 .lib .linklike { padding: 2px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--graphite); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .lib .linklike:hover:not(:disabled) { background: none; color: var(--lg); }
-.fsec .ask-q { font-size: 12px; color: var(--graphite); }
-.fsec .use-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; }
-.fsec .use-chips::-webkit-scrollbar { display: none; }
-.fsec .use-chips .chip { flex: none; background: var(--warm-grey); border-color: transparent; }
-.fsec .use-chips .chip.on { background: var(--lg); color: #fff; }
-.fsec #cats { margin-top: 2px; }
 .fact { position: sticky; bottom: -12px; z-index: 2; background: var(--sheet); border-radius: 0 0 14px 14px; }
-.fsec .chip.on, .fsec .use-chips .chip.on { background: var(--lg); border-color: var(--lg); color: #fff; }
+.fsec .chip.on { background: var(--lg); border-color: var(--lg); color: #fff; }
 .studio.app .sugg-card .vv { white-space: nowrap; }
 .studio.app .sugg-card .nm { min-width: 0; }
 
@@ -1331,6 +1319,9 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .run-cta small { font-size: 12px; color: var(--graphite); }
 .run-cta.slim { margin: 4px 0 10px; padding: 9px 12px; }
 .studio.run-on .side, .studio.run-on .act-bar, .studio.run-on .bot { display: none !important; }
+/* 편집하는 동안 제품 목록은 접어 두고 3D를 넓게 (닫으면 원래대로) */
+.studio.run-on { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr) !important; grid-template-areas: "head" "stage" !important; }
+.studio.run-on .lib, .studio.run-on .lib-fold { display: none !important; }
 /* 3D 오른쪽에 붙인 패널 (3D를 덮지 않고 3D 폭만 줄인다): 고른 벽이 왼쪽 3D 가운데에 온다. 접으면 얇은 띠만 남는다 */
 .studio.run-on .stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); }
 .studio.run-on .stage > .toolbar { grid-column: 1 / -1; grid-row: 1; }
@@ -1343,7 +1334,7 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .run-ed .re-fold { flex: none; width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border-radius: 8px; }
 .run-ed .re-fold .ic { width: 18px; height: 18px; }
 .run-ed.folded { width: 52px; padding: 10px 6px; align-items: center; align-self: stretch; cursor: pointer; }
-.run-ed.folded .re-flabel { writing-mode: vertical-rl; font-size: 13px; font-weight: 700; color: var(--ink); letter-spacing: .04em; margin-top: 6px; }
+.run-ed.folded .re-flabel { writing-mode: vertical-rl; text-orientation: sideways; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 8px; } /* 한글도 옆으로 누운 한 줄 */
 .run-ed.folded .re-flabel small { font-weight: 500; color: var(--graphite); }
 .re-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .re-head h2 { margin: 1px 0 0; font-size: 16px; }
@@ -1357,6 +1348,7 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .re-first .re-first-on { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 .re-first .re-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .re-first .re-chip.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.re-first .re-chip.on small { color: #fff; opacity: .75; }
 .re-first select { width: 100%; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--sheet); font: inherit; font-size: 12.5px; }
 .re-starts { display: flex; flex-wrap: wrap; gap: 8px; }
 .re-start { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 200px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); text-align: left; cursor: pointer; }
@@ -1627,7 +1619,6 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
   background: var(--sheet); color: var(--ink); box-shadow: none; transition: border-color .15s var(--ease), background-color .15s var(--ease); }
 .grp-grid .grp .ic { width: 22px; height: 22px; stroke-width: 1.5; color: var(--graphite); }
 .grp-grid .grp b { font-size: 12px; font-weight: 600; white-space: nowrap; letter-spacing: -.02em; }
-.grp-grid .grp span { font-size: 11px; color: var(--graphite); font-variant-numeric: tabular-nums; }
 .grp-grid .grp:hover:not(:disabled) { border-color: var(--line); background: var(--warm-grey); }
 .grp-grid .grp.on, .grp-grid .grp.on:hover { border-color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--ink); }
 .grp-grid .grp.on .ic { color: var(--ink); }
@@ -1638,6 +1629,7 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .cat-row .cat-chips.clip { max-height: 72px; overflow: hidden; }
 .cat-row .chip { padding: 5px 11px; font-size: 12.5px; }
 .cat-row .chip:not(.on) { background: var(--sheet); }
+.cat-row .chip.on, .cat-row .chip.on:hover { background: var(--sheet); color: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } /* 고른 표시는 대분류 타일처럼 진한 테두리 (빨강은 '안 들어감'으로 읽힌다) */
 
 /* ---------- 도면에 맞추기: 스캔 평면을 도면 위에 겹쳐 놓기 ---------- */
 .pf { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--warm-grey); }
