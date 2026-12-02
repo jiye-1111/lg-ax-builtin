@@ -1,6 +1,7 @@
 // 우리 집 추천 조합 (docs/builtin-layout/PLAN.md Phase 4): 주방 탭 맨 위. 하우니·AI 없이 서버 규칙 엔진이 만든 조합 카드.
 // 카드 → 미리보기(저장 안 함, 지금 설계는 그대로) → 적용(그 조합이 쓰는 벽 세트만 바꾸고 독립 설계안으로 저장).
-// 가격은 카탈로그에 있는 값만 더한다. 없으면 금액을 지어내지 않고 '가격 정보 없음'.
+// 가격은 카탈로그에 있는 값만 더한다. 없으면 금액을 지어내지 않고 '가격 정보 없음'. 할인은 서버가 준 할인 시트 값만 (benefit.js).
+import { sumBenefits, totalHtml } from "./benefit.js";
 // core.js는 문서(document)를 바로 읽어 node 테스트에서 못 불러온다: 같은 규칙의 esc를 여기 둔다
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -9,7 +10,7 @@ const PART_KO = { flow: "동선", counter: "작업대", storage: "수납", keep:
 const won = (v) => `${Math.round(v).toLocaleString("ko-KR")}원`;
 
 /** 서버 결과 → 카드 HTML (순수 함수, 테스트용). st: {list, busy, previewId, note, error} */
-export function combosHtml(st, { nameOf = (s) => s, priceOf = () => null } = {}) {
+export function combosHtml(st, { nameOf = (s) => s, priceOf = () => null, benefitOf = () => null, benefitMeta = null } = {}) {
   const head = `<div class="hc-head"><h3>우리 집 추천 조합</h3><button class="ghost small" data-hc-run ${st.busy ? "disabled" : ""}>${st.list ? "다시 만들기" : "추천 받기"}</button></div>`;
   if (st.busy) return `<section class="dsec hc">${head}<p class="hint-sm">이 집 벽·창·문에 맞는 조합을 만들고 있어요…</p></section>`;
   if (st.error) return `<section class="dsec hc">${head}<p class="hint-sm">${esc(st.error)}</p></section>`;
@@ -27,7 +28,8 @@ export function combosHtml(st, { nameOf = (s) => s, priceOf = () => null } = {})
       <header><span class="hc-type">${esc(c.type_ko)}</span><b>${esc(c.layout_ko)}</b><span class="hc-score">${c.score.total == null ? "" : `${c.score.total}점`}</span></header>
       <p class="hc-row">${esc(walls)}</p>
       <ul class="hc-apps">${apps.map((a) => `<li>${esc(nameOf(a.sku))}${a.recommended ? ` <span class="re-badge">추천 제품</span>` : ""}</li>`).join("")}</ul>
-      <p class="hc-row">예상 가전 금액: ${esc(price)}${known.length ? ` <small>(할인 전, 할인은 확인 필요)</small>` : ""}</p>
+      <p class="hc-row">예상 가전 금액: ${esc(price)}${known.length ? ` <small>(판매가 기준)</small>` : ""}</p>
+      ${known.length ? totalHtml(sumBenefits(apps.map((a) => ({ price: priceOf(a.sku), b: benefitOf(a.sku) })), benefitMeta), benefitMeta) || `<p class="hint-sm">이 조합 가전은 할인 정보 없음</p>` : ""}
       <details><summary>추천 이유 · 확인할 것 ${c.checks.length}개</summary><ul class="hc-why">${why}</ul>
         ${c.checks.length ? `<ul class="hc-checks">${c.checks.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>
       <div class="re-acts">${on ? `<button class="primary small" data-hc-apply>이 조합 적용</button><button class="ghost small" data-hc-cancel>미리보기 끄기</button>`

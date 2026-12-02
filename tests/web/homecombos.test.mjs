@@ -20,6 +20,19 @@ test("가격은 카탈로그 값만 더하고 모르면 지어내지 않는다",
   assert.doesNotMatch(none, /\d원/);
 });
 
+test("할인 시트 쿠폰이 있으면 쿠폰 적용 합계와 카드 최대 할인을 붙이고, 없으면 할인 정보 없음", () => {
+  const B = { F1: { status: "적용", coupon_krw: 100000, price_after_coupon_krw: 900000, card_krw: 63000, max_benefit_price_krw: 837000 } };
+  const meta = { checked_at: "2026-12-02 15:28:06 KST", notice: "결제 시점 안내가 우선", card: { monthly_cap_krw: 1000000, issuers: ["신한"] } };
+  const h = combosHtml({ list: [card()] }, { priceOf: (s) => ({ F1: 1000000, D1: 500000 })[s], benefitOf: (s) => B[s] ?? null, benefitMeta: meta });
+  assert.match(h, /1,500,000원/);
+  assert.match(h, /쿠폰 적용 합계/);
+  assert.match(h, /1,400,000원/);
+  assert.match(h, /최대 63,000원 더/);
+  assert.doesNotMatch(h, /할인은 확인 필요/);
+  const plain = combosHtml({ list: [card()] }, { priceOf: (s) => ({ F1: 1000000, D1: 500000 })[s], benefitOf: () => null, benefitMeta: meta });
+  assert.match(plain, /할인 정보 없음/);
+});
+
 test("계산 안 한 점수는 점수로 보이지 않는다 · 추천 제품 표시", () => {
   const h = combosHtml({ list: [card()] });
   assert.match(h, /구조 유지<\/b> 계산 안 함/);

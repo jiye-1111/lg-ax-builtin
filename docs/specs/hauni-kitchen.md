@@ -54,7 +54,7 @@
 ## 가격·할인
 
 - 가격은 카탈로그의 LGE.COM 확인값(`price_krw`, `price_checked_at`, `source_url`)만. 없으면 '확인 필요'이고 합계 대신 '확인된 금액 소계'.
-- 할인은 `data/catalog/discounts.json`에서 SKU·채널·기간·중복 가능·조건·출처·확인한 때가 다 있고 `verified`인 것만 계산에 넣는다. 나머지는 `discounts_unconfirmed`로 따로 보인다. 지금은 확인된 할인 자료가 없다 → '확인된 할인 정보가 없어요 (확인 필요)'.
+- 할인은 `data/catalog/discounts.json`에서 SKU·채널·기간·중복 가능·조건·출처·확인한 때가 다 있고 `verified`인 것만 계산에 넣는다. 나머지는 `discounts_unconfirmed`로 따로 보인다. 할인 시트에서 받은 LGE.COM 상품 쿠폰이 들어 있다(종료일 `상시` 가능). 시트 판매가가 지금 판매가와 다르면 계산에서 뺀다. 확인된 할인이 하나도 없는 케이스는 '확인된 할인 정보가 없어요 (확인 필요)' (docs/catalog-sources.md '할인').
 - 가진 가전은 금액에 넣지 않는다. 설치비는 확인된 자료가 생기면 따로 적는다 (지금 없음).
 
 ## 미리 보기 → 적용

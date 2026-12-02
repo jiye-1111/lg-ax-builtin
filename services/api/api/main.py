@@ -1520,12 +1520,22 @@ def project_find(pid: str, zone_id: Optional[str] = None, cond: Conditions = Dep
 
 @app.get("/api/catalog/families")
 def catalog_families(s: Service = S):
-    return s.catalog.families()
+    fams = s.catalog.families()
+    for f in fams:
+        for v in f["variants"]:
+            v["benefit"] = s.benefit(v["sku"], v.get("price_krw"))
+    return fams
+
+
+@app.get("/api/catalog/benefits")
+def catalog_benefits(s: Service = S):
+    """할인 기준 시각·카드 결제일 할인 조건·안내 문구. 모델별 할인은 /api/catalog 각 제품의 benefit."""
+    return s.benefits_meta()
 
 
 @app.get("/api/catalog")
 def catalog(category: Optional[str] = None, zone: Optional[str] = None, q: Optional[str] = None, s: Service = S):
-    return [p.model_dump() for p in s.catalog.search(category, zone, q)]
+    return [{**p.model_dump(), "benefit": s.benefit(p.sku, p.price_krw)} for p in s.catalog.search(category, zone, q)]
 
 
 SAMPLES = {"synthetic_room.usdz", "apt_living_kitchen.usdz", "studio_living.usdz", "ugscan_2026-11-18.usdz"}

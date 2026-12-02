@@ -16,6 +16,7 @@ import re
 from datetime import date
 
 from recommender import bay
+from recommender.benefits import benefit_of
 from recommender.cabinet import KINDS
 from recommender.collide import bodies_from
 from recommender.kitchen_cases import FLOW_BASIS, make_cases, price_summary, rank_cases, walk_flow
@@ -61,11 +62,28 @@ class KitchenMixin:
         return _hash({"pl": [(x.get("placement_id"), x.get("sku"), x.get("center_xz"), x.get("yaw_rad"), x.get("size_m")) for x in ss["placements"]],
                       "hid": sorted(ss.get("hidden_objects") or []), "walls": sorted(ss.get("hidden_walls") or [])})
 
-    def _discounts(self) -> list[dict]:
+    def _discount_file(self) -> dict:
+        """discounts.json (할인 시트에서 받은 값). 파일이 바뀌면 다시 읽는다."""
         if not DISCOUNTS.exists():
-            return []
-        d = json.loads(DISCOUNTS.read_text(encoding="utf-8"))
-        return d.get("discounts", []) if isinstance(d, dict) else d
+            return {}
+        mt = DISCOUNTS.stat().st_mtime
+        if getattr(self, "_disc_cache", (None, None))[0] != mt:
+            d = json.loads(DISCOUNTS.read_text(encoding="utf-8"))
+            self._disc_cache = (mt, d if isinstance(d, dict) else {"discounts": d})
+        return self._disc_cache[1]
+
+    def _discounts(self) -> list[dict]:
+        return self._discount_file().get("discounts", [])
+
+    def benefit(self, sku: str, price_krw) -> dict | None:
+        """제품 하나의 할인 (recommender/benefits.py). 할인 정보가 없으면 None."""
+        b = benefit_of(self._discount_file(), sku, price_krw)
+        return b if b["status"] else None
+
+    def benefits_meta(self) -> dict:
+        d = self._discount_file()
+        card = {k: v for k, v in (d.get("card") or {}).items() if k != "items"}
+        return {**(d.get("snapshot") or {}), "card": card}
 
     # ---- 후보 ----
     def _install_status(self, sku: str) -> dict:

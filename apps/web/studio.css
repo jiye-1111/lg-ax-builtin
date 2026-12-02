@@ -1696,3 +1696,21 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .pf-gap { stroke: #fff; stroke-width: .24; }
 .pf-op { stroke: #3a3733; stroke-opacity: .55; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .pf-scan line.pf-sop { stroke: #fff; stroke-width: 2px; stroke-dasharray: 3 3; }
+
+/* 할인 표시 (js/benefit.js): 쿠폰은 확정가, 카드 결제일 할인은 '최대 얼마 더'로 따로 */
+.bn-was s { color: var(--graphite); font-weight: 400; font-size: .86em; }
+.bn-now { color: var(--ink); }
+.bn-was + .bn-now { color: var(--lg); }
+.bn-tag, .bn-card, .bn-check { display: inline-block; font-size: 11px; font-weight: 500; }
+.bn-tag { color: var(--lg); }
+.bn-card { display: block; color: var(--graphite); }
+.bn-check { color: var(--cond); }
+.bn-total { display: block; flex-basis: 100%; margin: 6px 0 0; font-size: 12px; }
+.bn-total .bn-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin: 2px 0; }
+.bn-total .bn-row > span:first-child { flex: 1; color: var(--graphite); }
+.bn-total .bn-row b { font-size: 14px; color: var(--lg); font-variant-numeric: tabular-nums; }
+.bn-total .bn-row.bn-card b { color: var(--ink); font-size: 13px; }
+.bn-total .bn-row small { flex-basis: 100%; text-align: right; font-size: 11px; color: var(--graphite); }
+.bn-total .bn-row.bn-check small { text-align: left; color: var(--cond); }
+.bn-total .bn-note { display: block; margin-top: 4px; font-size: 10.5px; color: var(--graphite); line-height: 1.4; }
+.order-total .bn-total small { flex-basis: auto; }

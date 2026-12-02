@@ -95,12 +95,13 @@ def test_blocked_or_unchecked_case_is_never_top(c, pid):
         assert by[cid]["check"]["tier"] == "blocked"
 
 
-def test_prices_are_catalog_values_and_unknown_discounts_say_so(c, pid, svc):
+def test_prices_are_catalog_values_and_only_sheet_coupons_are_discounted(c, pid, svc):
     k = kit(c, pid)
     for cs in k["cases"]:
         for row in cs["price"]["rows"]:
             assert row["price_krw"] == svc.catalog.get(row["sku"]).price_krw  # 하우니가 지어낸 가격이 아니다
-        assert cs["price"]["discount_note"]  # 확인된 할인 자료가 아직 없다
+            got = svc.benefit(row["sku"], row["price_krw"])
+            assert row["discount_krw"] == (got["coupon_krw"] if got and got["status"] == "적용" else 0)  # 할인 시트 쿠폰만
 
 
 def test_owned_appliance_is_not_counted(c, pid):
