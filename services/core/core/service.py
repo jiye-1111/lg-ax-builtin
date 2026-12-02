@@ -342,7 +342,8 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
     _KEEP = ("project_id", "request_id", "created_at", "status", "scan", "scene", "share_token", "version",
              "updated_at", "owner_id", "technician_id", "floorplan", "customer_url", "technician_url", "install_request_id")
 
-    def save_snapshot(self, pid: str, user: dict, kind: str = "manual", label: str | None = None) -> dict:
+    def save_snapshot(self, pid: str, user: dict, kind: str = "manual", label: str | None = None,
+                      save_id: str | None = None) -> dict:
         if kind not in ("manual", "auto"):
             raise Invalid("kind는 manual 또는 auto")
         p = self.get_project(pid)
@@ -351,15 +352,22 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         state = {"project": {k: v for k, v in p.items() if k not in self._KEEP},
                  "zones": self.list_zones(pid),
                  "measured": {w.wall_id: (w.measured.model_dump() if w.measured else None) for w in room.walls}}
+        prev = None
         if kind == "auto":  # 자동 저장은 사람마다 한 칸을 계속 덮어쓴다
             sid = f"{pid}.auto.{user['user_id']}"
+        elif save_id:  # 저장: 지금 열어 둔 저장본에 덮어쓴다 (이름은 그대로)
+            prev = self._get_save(pid, save_id)
+            if prev["kind"] != "manual":
+                raise Invalid("자동 저장 칸에는 덮어쓸 수 없어요")
+            sid = save_id
         else:
             manual = [x for x in self.db.list("save", parent=pid) if x["kind"] == "manual"]
             if len(manual) >= 30:
                 raise Invalid("저장본은 집마다 30개까지예요. 안 쓰는 저장본을 지워 주세요")
             sid = self.db.next_id("s")
         body = {"save_id": sid, "project_id": pid, "kind": kind,
-                "label": (label or "").strip()[:60] or ("자동 저장" if kind == "auto" else f"저장 {self.db.next_id('sv.' + pid).split('_')[-1].lstrip('0')}"),
+                "label": (label or "").strip()[:60] or (prev and prev["label"])
+                         or ("자동 저장" if kind == "auto" else f"저장 {self.db.next_id('sv.' + pid).split('_')[-1].lstrip('0')}"),
                 "by": user["user_id"], "by_name": user["name"], "saved_at": now(), "project_version": p["version"],
                 "placements": len(p["scene_state"].get("placements") or []), "zones": len(state["zones"]),
                 "state": state}

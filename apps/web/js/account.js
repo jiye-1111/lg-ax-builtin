@@ -212,23 +212,34 @@ export async function adminPage() {
 
 // ---------- 리모델링 화면: 저장 · 불러오기 ----------
 const AUTO_EVERY_MS = 10000;
+const UNDO_MS = 5000; // 지운 저장본을 되돌릴 수 있는 시간
 /**
  * 로그인했으면 꾸민 상태를 서버 저장본으로 남긴다.
  * - 자동 저장: 10초마다 바뀐 게 있으면 자동 저장 한 칸을 덮어쓴다 (창을 닫거나 다른 화면으로 갈 때도)
- * - 수동 저장: 저장 버튼이나 Ctrl+S(맥은 ⌘S). 이름 붙인 저장본이 쌓이고, 불러오기에서 다시 꺼낼 수 있다
+ * - 저장: 저장 버튼이나 Ctrl+S(맥은 ⌘S). 지금 열어 둔 저장본에 덮어쓴다. 열어 둔 게 없으면 새로 하나 만든다
+ * - 다른 이름으로 저장: 이름을 받아 새 저장본을 만들고, 이후 저장은 그 저장본에 덮어쓴다 (Ctrl+Shift+S)
+ * 지금 열어 둔 저장본은 집마다 이 브라우저에 기억한다. 기억이 없으면 가장 최근 저장본을 연 것으로 본다
  * el에는 저장 상태 한 줄만 그린다. 버튼은 화면 머리에 있고, 돌려주는 save()·open()을 부른다.
  * 로그인을 안 했으면 아무것도 그리지 않고, 저장·불러오기를 누를 때 로그인을 안내한다.
  */
 export function mountSaveBar(el, pid, shareToken) {
   let can = false, lastAuto = null, busy = false, lastAt = null, why = "", failed = false, dirty = false;
   let shown = "";
+  let opened = null; // 지금 열어 둔 저장본 {save_id, label}. 저장을 누르면 여기에 덮어쓴다
+  const OPEN_KEY = `lgb.openSave.${pid}`;
+  const setOpened = (sv) => {
+    opened = sv ? { save_id: sv.save_id, label: sv.label } : null;
+    try { opened ? localStorage.setItem(OPEN_KEY, JSON.stringify(opened)) : localStorage.removeItem(OPEN_KEY); } catch { /* 기억 못 해도 이번 창에선 된다 */ }
+    draw();
+  };
   const paint = (html) => { if (html !== shown) { shown = html; el.innerHTML = html; } };
   const draw = () => {
     if (!currentUser()) return paint("");
     if (!can) return paint(`<span class="save-state off" title="${esc(why)}"><i></i>${esc(why || "확인 중…")}</span>`);
     const [kind, text] = busy ? ["busy", "저장 중…"] : failed ? ["fail", "저장 실패 · 다시 시도할게요"] : dirty ? ["dirty", "저장 안 된 변경 있음"]
       : lastAt ? ["ok", `저장됨 · ${agoKo(lastAt)}`] : ["ok", "자동으로 저장돼요"];
-    paint(`<span class="save-state live ${kind}"><i></i>${text}</span>`);
+    const name = opened ? `<b class="save-name" title="저장을 누르면 이 저장본에 덮어써요">${esc(opened.label)}</b>` : "";
+    paint(`<span class="save-state live ${kind}"><i></i>${name}${text}</span>`);
   };
   const version = async () => (await api(`/api/projects/${pid}/version`)).version;
   // 로그인하면: 주인 없는 집이면 내 계정으로 가져오고, 저장할 수 있는지 확인
@@ -242,6 +253,11 @@ export function mountSaveBar(el, pid, shareToken) {
       const saves = await api(`/api/projects/${pid}/saves`);
       const auto = saves.find((s) => s.kind === "auto" && s.by === u.user_id);
       if (auto) { lastAuto = auto.project_version; lastAt = auto.saved_at; }
+      const manuals = saves.filter((s) => s.kind === "manual"); // 최근 것이 앞
+      let mem = null;
+      try { mem = JSON.parse(localStorage.getItem(OPEN_KEY) || "null"); } catch { /* 없으면 최근 저장본 */ }
+      opened = manuals.find((s) => s.save_id === mem?.save_id) || manuals[0] || null;
+      if (opened) opened = { save_id: opened.save_id, label: opened.label };
       can = true;
     } catch (e) {
       why = e.status === 403 ? (u.role === "customer" ? "다른 계정의 집이라 보기만 돼요" : "맡은 집이 아니라 보기만 돼요") : "저장 상태를 못 읽었어요";
@@ -262,18 +278,64 @@ export function mountSaveBar(el, pid, shareToken) {
     } catch { failed = true; /* 다음 차례에 다시 */ }
     finally { busy = false; draw(); }
   };
-  const manual = guard(async (label) => {
-    if (!currentUser()) { openLogin({ reason: "저장하려면 로그인해 주세요." }); return; }
-    if (!can) { toast(why || "이 집은 저장할 수 없어요", true); return; }
+  const ready = () => {
+    if (!currentUser()) { openLogin({ reason: "저장하려면 로그인해 주세요." }); return false; }
+    if (!can) { toast(why || "이 집은 저장할 수 없어요", true); return false; }
+    return true;
+  };
+  // saveId가 있으면 그 저장본에 덮어쓰고, 없으면 새로 만든다. 만든·덮어쓴 저장본이 '열어 둔 저장본'이 된다
+  const write = async (body) => {
     busy = true; draw();
     try {
-      const s = await post(`/api/projects/${pid}/saves`, { kind: "manual", ...(label ? { label } : {}) });
+      const s = await post(`/api/projects/${pid}/saves`, { kind: "manual", ...body });
       lastAt = s.saved_at;
-      toast(`‘${s.label}’로 저장했어요`);
+      setOpened(s);
       await autoSave();
       return s;
     } finally { busy = false; draw(); }
+  };
+  const save = guard(async () => {
+    if (!ready()) return;
+    let s;
+    try { s = await write(opened ? { save_id: opened.save_id } : {}); }
+    catch (e) {
+      if (e.status !== 404) throw e;
+      s = await write({}); // 열어 둔 저장본을 다른 곳에서 지웠으면 새로 만든다
+    }
+    toast(`‘${s.label}’에 저장했어요`);
   });
+  const saveAs = () => {
+    if (!ready()) return;
+    document.querySelector("dialog.saves")?.remove();
+    const dlg = document.createElement("dialog");
+    dlg.className = "saves save-as";
+    dlg.setAttribute("aria-labelledby", "saH");
+    dlg.innerHTML = `<form class="saves-in" id="saForm">
+      <button type="button" class="auth-x" aria-label="닫기">×</button>
+      <h2 id="saH">다른 이름으로 저장</h2>
+      <p class="sub">지금 꾸민 집을 새 저장본으로 남겨요.${opened ? ` ‘${esc(opened.label)}’은 그대로 있어요.` : ""}</p>
+      <div class="row"><input name="label" maxlength="60" required placeholder="예: 화이트 주방 2안" aria-label="저장본 이름" autocomplete="off"><button class="primary">저장</button></div>
+    </form>`;
+    document.body.append(dlg);
+    const close = () => dlg.close();
+    dlg.querySelector(".auth-x").onclick = close;
+    dlg.addEventListener("close", () => dlg.remove());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+    const input = dlg.querySelector("input");
+    dlg.querySelector("#saForm").onsubmit = guard(async (e) => {
+      e.preventDefault();
+      const label = input.value.trim();
+      if (!label) { input.focus(); return; }
+      dlg.querySelector("button.primary").disabled = true;
+      try {
+        const s = await write({ label });
+        toast(`‘${s.label}’로 새로 저장했어요`);
+        close();
+      } finally { if (dlg.isConnected) dlg.querySelector("button.primary").disabled = false; }
+    });
+    dlg.showModal();
+    input.focus();
+  };
   const history = () => {
     if (!currentUser()) { openLogin({ reason: "불러오려면 로그인해 주세요." }); return; }
     document.querySelector("dialog.saves")?.remove();
@@ -284,50 +346,60 @@ export function mountSaveBar(el, pid, shareToken) {
       <button type="button" class="auth-x" aria-label="닫기">×</button>
       <h2 id="svH">불러오기</h2>
       <p class="sub">저장해 둔 집을 골라 불러와요. 지금 상태는 자동 저장에 먼저 남겨 둬요.</p>
-      <form class="row" id="svForm"><input name="label" maxlength="60" placeholder="이름 붙여 저장 (예: 화이트 주방 1안)" aria-label="저장본 이름"><button class="primary">저장</button></form>
       <ul class="saves-list" id="svUl"><li class="muted">불러오는 중…</li></ul></div>`;
     document.body.append(dlg);
     dlg.querySelector(".auth-x").onclick = () => dlg.close();
-    dlg.addEventListener("close", () => dlg.remove());
+    dlg.addEventListener("close", () => { [...pending.keys()].forEach((sid) => drop(sid)); dlg.remove(); }); // 창을 닫으면 되돌리기 기다리던 것도 지운다
     dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    const pending = new Map(); // 지우기를 눌렀지만 아직 되돌릴 수 있는 저장본 sid → 타이머
+    const drop = guard(async (sid) => {
+      clearTimeout(pending.get(sid)); pending.delete(sid);
+      await api(`/api/projects/${pid}/saves/${encodeURIComponent(sid)}`, { method: "DELETE", keepalive: true });
+      if (sid === opened?.save_id) setOpened(null); // 다음 저장은 새 저장본으로
+      if (dlg.open) load();
+    });
     const load = guard(async () => {
       const list = await api(`/api/projects/${pid}/saves`);
-      dlg.querySelector("#svUl").innerHTML = list.length ? list.map((s) => `
-        <li><div><span><b>${esc(s.label)}</b>${s.kind === "auto" ? ` <span class="badge src">10초마다</span>` : ""}</span>
+      const undoRow = (s) => `<span>‘${esc(s.label)}’을 지웠어요</span><span class="spacer"></span><button class="small ghost" data-undo="${esc(s.save_id)}">되돌리기</button>`;
+      dlg.querySelector("#svUl").innerHTML = list.length ? list.map((s) => pending.has(s.save_id)
+        ? `<li class="undo">${undoRow(s)}</li>`
+        : `
+        <li${s.save_id === opened?.save_id ? ' class="on"' : ""}><div><span><b>${esc(s.label)}</b>${s.kind === "auto" ? ` <span class="badge src">10초마다</span>` : ""}${s.save_id === opened?.save_id ? ` <span class="badge open">지금 열린 집</span>` : ""}</span>
           <span class="muted">${timeKo(s.saved_at)} · ${esc(s.by_name)} · 제품 ${s.placements}개 · 영역 ${s.zones}개</span></div>
           <span class="spacer"></span>
           <button class="small ghost" data-restore="${esc(s.save_id)}">불러오기</button>
           ${s.kind === "manual" ? `<button class="small danger" data-del="${esc(s.save_id)}" aria-label="${esc(s.label)} 지우기">지우기</button>` : ""}</li>`).join("")
-        : `<li class="muted">아직 저장본이 없어요. 위에서 이름을 붙여 저장해 보세요.</li>`;
+        : `<li class="muted">아직 저장본이 없어요. 저장을 누르면 여기에 생겨요.</li>`;
       dlg.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = guard(async () => {
-        if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "한 번 더 누르면 불러와요"; b.classList.add("primary"); return; }
         b.disabled = true;
         const auto = list.find((x) => x.kind === "auto");
         if (b.dataset.restore !== auto?.save_id) await autoSave(); // 되돌리기 전 상태를 자동 저장에 남김
         await post(`/api/projects/${pid}/saves/${encodeURIComponent(b.dataset.restore)}/restore`, {});
         lastAuto = null;
-        toast("저장해 둔 집을 불러왔어요");
+        const picked = list.find((x) => x.save_id === b.dataset.restore);
+        if (picked?.kind === "manual") setOpened(picked); // 불러온 저장본이 이제 '저장'으로 덮어쓸 곳
+        toast(`‘${picked?.label || "저장본"}’을 불러왔어요`);
         dlg.close();
         autoSave();
       })));
-      dlg.querySelectorAll("[data-del]").forEach((b) => (b.onclick = guard(async () => {
-        if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "정말 지우기"; return; }
-        await api(`/api/projects/${pid}/saves/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" });
-        load();
-      })));
+      // 지우기: 확인 창 없이 바로 줄을 지우고, 몇 초 동안 그 자리에서 되돌릴 수 있게 한다. 그 뒤에 서버에서 지운다
+      dlg.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
+        const sid = b.dataset.del, li = b.closest("li");
+        pending.set(sid, setTimeout(() => drop(sid), UNDO_MS));
+        li.className = "undo";
+        li.innerHTML = undoRow(list.find((x) => x.save_id === sid) || { save_id: sid, label: "저장본" });
+        bindUndo(li);
+      }));
+      const bindUndo = (root) => root.querySelectorAll("[data-undo]").forEach((b) => (b.onclick = () => {
+        clearTimeout(pending.get(b.dataset.undo)); pending.delete(b.dataset.undo); load();
+      }));
+      bindUndo(dlg);
     });
-    dlg.querySelector("#svForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const label = e.target.label.value.trim();
-      await manual(label);
-      e.target.label.value = "";
-      load();
-    };
     dlg.showModal();
     load();
   };
   const onKey = (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); manual(); }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); e.shiftKey ? saveAs() : save(); }
   };
   const onHide = () => { if (document.visibilityState === "hidden") autoSave(true); };
   const onChange = () => { if (can && !busy) { dirty = true; draw(); } }; // 화면에서 무언가 바꾸면 다음 자동 저장 전까지 '저장 안 된 변경'
@@ -345,5 +417,5 @@ export function mountSaveBar(el, pid, shareToken) {
   }
   cleanup.push(() => { autoSave(true); dispose(); });
   setup();
-  return { save: () => manual(), open: history };
+  return { save, saveAs, open: history };
 }
