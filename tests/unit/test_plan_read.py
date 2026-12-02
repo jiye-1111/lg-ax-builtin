@@ -148,3 +148,71 @@ def test_asking_about_the_scale_gets_a_go_ahead_and_one_more_try(monkeypatch):
     out = read_plan(b"x", "application/pdf", client=c, provider="openai")
     assert out.readable and len(c.calls) == 2
     assert "900" in c.calls[1]["messages"][1]["content"][-1]["text"]
+
+
+# ---- 빠르게: 되묻지 않게 처음부터 어림해도 된다고 말하고, 같은 도면은 다시 읽지 않는다 ----
+def test_first_ask_already_says_go_ahead_with_door_width():
+    c = FakeOpenAI()
+    read_plan(b"\x89PNG", "image/png", "a.png", client=c, provider="openai")
+    ask = c.sent["messages"][1]["content"][-1]["text"]
+    assert "900" in ask and "되묻지" in ask
+
+
+def test_same_plan_is_read_once(monkeypatch):
+    from core import plan_read
+
+    plan_read.READ_CACHE.clear()
+    calls = []
+    monkeypatch.setattr(plan_read, "read_plan", lambda data, *a, **k: calls.append(data) or box())
+    first = plan_read.read_plan_cached(b"plan-a", "image/png", "a.png")
+    again = plan_read.read_plan_cached(b"plan-a", "image/png", "다른이름.png")
+    assert first == again == box() and calls == [b"plan-a"]
+    again.walls.clear()  # 받은 쪽이 고쳐도 저장해 둔 것은 그대로
+    assert plan_read.read_plan_cached(b"plan-a", "image/png").walls
+    plan_read.read_plan_cached(b"plan-b", "image/png")
+    assert calls == [b"plan-a", b"plan-b"]
+
+
+def test_failed_or_unreadable_plans_are_not_kept(monkeypatch):
+    from core import plan_read
+
+    plan_read.READ_CACHE.clear()
+    answers = [PlanReadError("멈췄어요"), PlanRead(readable=False, reason="사진", scale_from="none"), box()]
+
+    def fake(*a, **k):
+        x = answers.pop(0)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+    monkeypatch.setattr(plan_read, "read_plan", fake)
+    with pytest.raises(PlanReadError):
+        plan_read.read_plan_cached(b"p", "image/png")
+    assert plan_read.read_plan_cached(b"p", "image/png").readable is False
+    assert plan_read.read_plan_cached(b"p", "image/png") == box() and not answers
+
+
+def test_openai_thinks_low_by_default(monkeypatch):
+    # medium은 실제 도면에서 90초를 넘겨 시간 초과가 났다. low는 20~56초에 치수가 같게 나왔다
+    monkeypatch.delenv("PLAN_AI_OPENAI_EFFORT", raising=False)
+    c = FakeOpenAI()
+    read_plan(b"\x89PNG", "image/png", "a.png", client=c, provider="openai")
+    assert c.sent.get("reasoning_effort", "low") == "low"
+
+
+def test_a_timeout_is_not_tried_again(monkeypatch):
+    # 시간 초과 뒤 한 번 더 기다리면 3분이 지나서야 실패를 알린다
+    from core import plan_read
+
+    made = {}
+
+    class Client:
+        def __init__(self, **kw):
+            made.update(kw)
+            self.chat = FakeOpenAI(boom=True).chat
+
+    import openai
+    monkeypatch.setattr(openai, "OpenAI", Client)
+    with pytest.raises(PlanReadError):
+        plan_read.read_plan(b"x", "image/png", provider="openai")
+    assert made["max_retries"] == 0 and made["timeout"] >= 100

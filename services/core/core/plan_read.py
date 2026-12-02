@@ -6,16 +6,21 @@ API 키는 서버 .env에만 둔다 (ANTHROPIC_API_KEY가 있으면 Claude, OPEN
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import logging
 import os
+from collections import OrderedDict
 
 from worker.plan_room import PlanRead, better_reading
 
 from .ai_style import MODEL, OPENAI_MODEL, openai_extra, pick_provider
 
 log = logging.getLogger(__name__)
-TIMEOUT_S = float(os.getenv("PLAN_AI_TIMEOUT_S") or 90)
+# 한 번만 기다린다. 시간 초과 뒤 다시 보내면 실패를 알리기까지 3분이 걸린다
+TIMEOUT_S = float(os.getenv("PLAN_AI_TIMEOUT_S") or 120)
+# medium은 치수 적힌 도면에서 90초를 넘겨 시간 초과가 났고, low는 20~56초에 같은 치수로 읽었다 (2026-12-02 PC 실측)
+PLAN_OPENAI_EFFORT = os.getenv("PLAN_AI_OPENAI_EFFORT") or "low"
 PLAN_OPENAI_MODEL = os.getenv("PLAN_AI_OPENAI_MODEL") or OPENAI_MODEL
 PLAN_MODEL = os.getenv("PLAN_AI_MODEL") or MODEL
 
@@ -37,7 +42,8 @@ SYSTEM = """집 평면도 한 장을 보고 벽, 문, 창의 위치를 mm 좌표
 - wall은 그 문·창이 있는 벽이 walls 목록에서 몇 번째인지(0부터), offset_mm는 그 벽의 (x1, y1) 끝에서 문·창이 시작하는 곳까지의 거리다.
 
 평면도가 아니거나 너무 흐려서 벽을 알아볼 수 없으면 readable=false로 하고 reason에 한국어 한 문장으로 이유를 쓴다."""
-ASK = "이 도면의 벽, 문, 창을 옮겨 적어 주세요."
+# 치수가 없을 때 "문 폭으로 어림해도 되냐"고 되물으면 한 번 더 물어야 해서 시간이 두 배가 된다. 처음부터 된다고 말해 둔다
+ASK = "이 도면의 벽, 문, 창을 옮겨 적어 주세요. 치수가 없으면 문 폭을 900 mm로 어림해서, 되묻지 말고 끝까지 적어 주세요."
 GO_ON = "네, 치수가 없으면 문 폭을 900 mm로 어림해서 그대로 옮겨 적어 주세요. 다시 묻지 말고 끝까지 적어 주세요."
 _SCALE_WORDS = ("치수", "스케일", "축척", "문 폭", "900")
 
@@ -106,7 +112,7 @@ def _ask(client, provider: str, system: str, content: list[dict], schema=PlanRea
             model=PLAN_OPENAI_MODEL,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": content}],
             response_format=schema,
-            **({"reasoning_effort": os.getenv("PLAN_AI_OPENAI_EFFORT", "medium")} if openai_extra(PLAN_OPENAI_MODEL) else {}),
+            **({"reasoning_effort": PLAN_OPENAI_EFFORT} if openai_extra(PLAN_OPENAI_MODEL) else {}),
         )
         msg = r.choices[0].message
         return None if getattr(msg, "refusal", None) else msg.parsed
@@ -138,10 +144,10 @@ def read_plan(data: bytes, content_type: str, filename: str = "floorplan", clien
         if client is None:
             if provider == "openai":
                 import openai
-                client = openai.OpenAI(timeout=TIMEOUT_S, max_retries=1)
+                client = openai.OpenAI(timeout=TIMEOUT_S, max_retries=0)
             else:
                 import anthropic
-                client = anthropic.Anthropic(timeout=TIMEOUT_S, max_retries=1)
+                client = anthropic.Anthropic(timeout=TIMEOUT_S, max_retries=0)
         out = _ask(client, provider, SYSTEM, content)
     except Exception as e:
         log.warning("도면 읽기 실패 (%s): %s", provider, e)
@@ -161,4 +167,26 @@ def read_plan(data: bytes, content_type: str, filename: str = "floorplan", clien
         from .plan_tiles import read_tiles
 
         out = read_tiles(data, out, client, provider)
+    return out
+
+
+READ_CACHE: OrderedDict[str, PlanRead] = OrderedDict()
+READ_CACHE_MAX = 32
+
+
+def read_plan_cached(data: bytes, content_type: str, filename: str = "floorplan") -> PlanRead:
+    """같은 도면 파일을 또 올리면 AI에 다시 묻지 않고 전에 읽은 결과를 쓴다 (한 번에 1분 가까이 걸린다).
+
+    파일 이름은 보지 않고 내용과 읽는 설정(모델·생각 정도·다시 보기)만 본다. 못 읽은 결과는 남기지 않는다.
+    """
+    key = hashlib.sha256(data).hexdigest() + "|" + "|".join(os.getenv(k) or "" for k in (
+        "STYLE_AI_PROVIDER", "PLAN_AI_MODEL", "PLAN_AI_OPENAI_MODEL", "PLAN_AI_OPENAI_EFFORT", "PLAN_AI_REVIEW", "PLAN_AI_TILES"))
+    if key in READ_CACHE:
+        READ_CACHE.move_to_end(key)
+        return READ_CACHE[key].model_copy(deep=True)
+    out = read_plan(data, content_type, filename)
+    if out.readable and out.walls:
+        READ_CACHE[key] = out.model_copy(deep=True)
+        while len(READ_CACHE) > READ_CACHE_MAX:
+            READ_CACHE.popitem(last=False)
     return out

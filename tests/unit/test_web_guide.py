@@ -236,7 +236,8 @@ def test_furniture_x_and_hold_to_compare():
     """지예: 가구마다 ✕가 떠 있으면 징그럽다 → 마우스를 올린 가구·창문에만 ✕. 처음 모습은 누르고 있는 동안만 보인다."""
     assert 'id="furnX"' in REMODEL and 'id="furnAll"' in REMODEL
     assert "wantHoverHit: () => furnPick" in REMODEL and 'class="flow-x soft"' in REMODEL
-    assert "furnShown = HOVERS ? (furnHot ? [furnHot] : []) : all" in REMODEL  # 터치 화면만 전부 띄운다
+    assert "furnShown = HOVERS ? (furnHot ? [all.find((x) => x.id === furnHot.id)] : []) : all" in REMODEL  # 터치 화면만 전부 띄운다
+    assert "project.scene_state.placements.filter(clearablePl)" in REMODEL  # 놓은 가구에도 ✕ (스캔 가구·창문만이 아니라)
     assert "/openings/" in REMODEL  # 창문도 같은 ✕로 없앤다
     assert "beforeBtn.onpointerdown" in REMODEL and '"pointerup"' in REMODEL
 

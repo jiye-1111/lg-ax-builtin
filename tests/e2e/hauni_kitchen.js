@@ -36,9 +36,15 @@ const A = "G646GBB341", B = "G646GBB031";
   // 집을 다 열어야 '최근에 만든 집'에 남는다
   await page.waitForFunction((id) => (localStorage.getItem("lgb.homes") || "").includes(id), pid, { timeout: 60000 });
   await page.goto(BASE + "/#/new"); // 연 집이 있으면 첫 화면은 '새로 만들기'에서 (#/는 마지막 집으로 간다)
-  await page.waitForSelector(".proj-hauni", { timeout: 30000 });
+  await page.waitForSelector("#hauniStart:not([hidden])", { timeout: 30000 });
+  check("카드에는 하우니 버튼이 없다", (await page.locator(".proj .proj-hauni").count()) === 0);
   await shot("k1-home");
-  await page.click(`.proj-hauni[href*="${pid}"]`);
+  await page.click("#hauniStart");
+  if (await page.locator(".recent.picking").count()) { // 집이 여럿이면 고르기
+    check("고르기 안내가 뜬다", await page.locator("#pickNote").isVisible());
+    await shot("k1-pick");
+    await page.click(`.proj > a[data-pid="${pid}"]`);
+  }
   await page.waitForSelector(".msg.kit [data-need]", { timeout: 60000 });
   check("첫 화면 '하우니로 시작' → 하우니가 무엇을 들일지 묻는다", await page.isVisible("#botPanel"));
   check("주소에서 start를 지운다 (새로 고침해도 다시 묻지 않게)", !page.url().includes("start=hauni"));
