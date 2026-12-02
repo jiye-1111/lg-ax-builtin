@@ -3528,7 +3528,9 @@ export async function customer(pid) {
       });
     });
     // 모두 치우기: 스캔 가구 + 놓은 가구를 한 번에 (가전·벽·문·창은 남긴다). 되돌리기 한 번이면 그대로 돌아온다
-    const stash = (project.scene_state.cleared || []).at(-1), left = all.some((x) => x.type !== "window");
+    // 서버와 같게: 고정한 것, LG 가전이 올라앉은 장·스캔 가구는 모두 치우기에서 빠진다
+    const hosts = new Set(project.scene_state.placements.filter((x) => x.on && !isDecor(x.sku)).map((x) => x.on));
+    const stash = (project.scene_state.cleared || []).at(-1), left = all.some((x) => x.type !== "window" && !hosts.has(x.id) && !isLocked(x.id));
     furnAll.hidden = !furnPick || studio.dataset.view !== "3d" || (!left && !stash);
     furnAll.textContent = left ? "모두 치우기" : "모두 되돌리기";
     furnAll.onclick = guard(async () => {
