@@ -590,6 +590,8 @@ button.ghost kbd { background: var(--drafting); }
 .saves-list li > div { display: grid; gap: 2px; min-width: 0; }
 .saves-list .muted { font-size: var(--t-xs); }
 .badge.open { color: var(--lg); background: #fbeef2; }
+.saves-list li.undo { color: var(--graphite); font-size: var(--t-sm); background: var(--warm-grey); border-radius: 12px; padding: 10px 12px; border-bottom-color: transparent; }
+.saves-list li.undo [data-undo] { color: var(--lg); border-color: var(--lg); }
 dialog.save-as { width: min(440px, calc(100vw - 32px)); }
 dialog.save-as .row { margin-top: 16px; flex-wrap: nowrap; gap: 8px; }
 dialog.save-as input { flex: 1; min-width: 0; }

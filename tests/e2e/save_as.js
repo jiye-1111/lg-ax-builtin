@@ -93,6 +93,32 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.waitForFunction(() => document.querySelector(".save-state.live"), null, { timeout: 30000 });
   check("새로고침해도 열린 저장본 기억", (await page.innerText("#savebar")).includes(first.label));
 
+  // 지우기: 확인 없이 바로, 몇 초 동안 그 자리에서 되돌리기
+  await page.click("#loadBtn");
+  await page.waitForSelector(`dialog.saves[open] [data-del="${first.save_id}"]`);
+  // 3D가 CPU로 그려지는 점검 환경은 느려서, 지우기 → 되돌리기를 페이지 안에서 한 번에 누른다
+  const undo = await page.evaluate(async (sid) => {
+    const t0 = performance.now(), q = (sel) => document.querySelector(sel);
+    q(`dialog.saves[open] [data-del="${sid}"]`).click();
+    while (!q("dialog.saves[open] li.undo [data-undo]")) await new Promise((r) => setTimeout(r, 20));
+    const text = q("dialog.saves[open] li.undo").innerText;
+    q("dialog.saves[open] li.undo [data-undo]").click();
+    return { text, ms: Math.round(performance.now() - t0) };
+  }, first.save_id);
+  check("지우면 바로 '되돌리기'가 뜬다", undo.text.includes("지웠어요") && !dialogs.length, `${undo.ms}ms`);
+  await page.waitForSelector(`dialog.saves[open] [data-del="${first.save_id}"]`);
+  await page.waitForTimeout(5800);
+  check("되돌리면 저장본이 남는다", (await manuals(pid)).length === 2);
+  await page.click(`dialog.saves[open] [data-del="${first.save_id}"]`);
+  await shot("delete-undo.png"); // 화면 찍는 사이에 시간이 지나도 이 단계 결과는 같다
+  await page.waitForTimeout(5800);
+  ms = await manuals(pid);
+  check("되돌리지 않으면 몇 초 뒤 지워진다", ms.length === 1 && ms[0].label === "다크 주방 2안");
+  await page.click(`dialog.saves[open] [data-del="${ms[0].save_id}"]`);
+  await page.click("dialog.saves[open] .auth-x");
+  await page.waitForTimeout(800);
+  check("창을 닫으면 기다리던 것도 바로 지운다", (await manuals(pid)).length === 0);
+
   check("페이지 오류 없음", !errors.length, errors.join("\n"));
   await browser.close();
   console.log(failed ? `${failed}개 실패` : "모두 통과");

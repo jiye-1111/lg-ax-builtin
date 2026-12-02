@@ -212,6 +212,7 @@ export async function adminPage() {
 
 // ---------- 리모델링 화면: 저장 · 불러오기 ----------
 const AUTO_EVERY_MS = 10000;
+const UNDO_MS = 5000; // 지운 저장본을 되돌릴 수 있는 시간
 /**
  * 로그인했으면 꾸민 상태를 서버 저장본으로 남긴다.
  * - 자동 저장: 10초마다 바뀐 게 있으면 자동 저장 한 칸을 덮어쓴다 (창을 닫거나 다른 화면으로 갈 때도)
@@ -348,11 +349,21 @@ export function mountSaveBar(el, pid, shareToken) {
       <ul class="saves-list" id="svUl"><li class="muted">불러오는 중…</li></ul></div>`;
     document.body.append(dlg);
     dlg.querySelector(".auth-x").onclick = () => dlg.close();
-    dlg.addEventListener("close", () => dlg.remove());
+    dlg.addEventListener("close", () => { [...pending.keys()].forEach((sid) => drop(sid)); dlg.remove(); }); // 창을 닫으면 되돌리기 기다리던 것도 지운다
     dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    const pending = new Map(); // 지우기를 눌렀지만 아직 되돌릴 수 있는 저장본 sid → 타이머
+    const drop = guard(async (sid) => {
+      clearTimeout(pending.get(sid)); pending.delete(sid);
+      await api(`/api/projects/${pid}/saves/${encodeURIComponent(sid)}`, { method: "DELETE", keepalive: true });
+      if (sid === opened?.save_id) setOpened(null); // 다음 저장은 새 저장본으로
+      if (dlg.open) load();
+    });
     const load = guard(async () => {
       const list = await api(`/api/projects/${pid}/saves`);
-      dlg.querySelector("#svUl").innerHTML = list.length ? list.map((s) => `
+      const undoRow = (s) => `<span>‘${esc(s.label)}’을 지웠어요</span><span class="spacer"></span><button class="small ghost" data-undo="${esc(s.save_id)}">되돌리기</button>`;
+      dlg.querySelector("#svUl").innerHTML = list.length ? list.map((s) => pending.has(s.save_id)
+        ? `<li class="undo">${undoRow(s)}</li>`
+        : `
         <li${s.save_id === opened?.save_id ? ' class="on"' : ""}><div><span><b>${esc(s.label)}</b>${s.kind === "auto" ? ` <span class="badge src">10초마다</span>` : ""}${s.save_id === opened?.save_id ? ` <span class="badge open">지금 열린 집</span>` : ""}</span>
           <span class="muted">${timeKo(s.saved_at)} · ${esc(s.by_name)} · 제품 ${s.placements}개 · 영역 ${s.zones}개</span></div>
           <span class="spacer"></span>
@@ -371,12 +382,18 @@ export function mountSaveBar(el, pid, shareToken) {
         dlg.close();
         autoSave();
       })));
-      dlg.querySelectorAll("[data-del]").forEach((b) => (b.onclick = guard(async () => {
-        b.disabled = true;
-        await api(`/api/projects/${pid}/saves/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" });
-        if (b.dataset.del === opened?.save_id) setOpened(null); // 다음 저장은 새 저장본으로
-        load();
-      })));
+      // 지우기: 확인 창 없이 바로 줄을 지우고, 몇 초 동안 그 자리에서 되돌릴 수 있게 한다. 그 뒤에 서버에서 지운다
+      dlg.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
+        const sid = b.dataset.del, li = b.closest("li");
+        pending.set(sid, setTimeout(() => drop(sid), UNDO_MS));
+        li.className = "undo";
+        li.innerHTML = undoRow(list.find((x) => x.save_id === sid) || { save_id: sid, label: "저장본" });
+        bindUndo(li);
+      }));
+      const bindUndo = (root) => root.querySelectorAll("[data-undo]").forEach((b) => (b.onclick = () => {
+        clearTimeout(pending.get(b.dataset.undo)); pending.delete(b.dataset.undo); load();
+      }));
+      bindUndo(dlg);
     });
     dlg.showModal();
     load();
