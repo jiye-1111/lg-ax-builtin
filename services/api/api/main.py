@@ -17,7 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core import config
 from core.decor import decor_items
-from core.accounts import AuthError, Conflict, Forbidden, is_approved_tech
+from core import google_auth
+from core.accounts import AuthError, Conflict, Forbidden, NeedInfo, is_approved_tech
 from core.service import Invalid, NotFound, Service
 from core.photoreal import Unavailable
 from core.service_photoreal import TooMany
@@ -168,6 +169,15 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class GoogleIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    credential: str = Field(min_length=10, max_length=4096)
+    role: str = Field("customer", pattern=r"^(customer|technician)$")
+    phone: Optional[str] = Field(None, max_length=30)
+    center: Optional[str] = Field(None, max_length=60)
+    employee_no: Optional[str] = Field(None, max_length=30)
+
+
 class TechStatusIn(BaseModel):
     model_config = {"extra": "forbid"}
     status: str = Field(pattern=r"^(pending|approved|suspended|rejected)$")
@@ -206,6 +216,34 @@ def login(body: LoginIn, request: Request, s: Service = S):
         for k in keys:
             _fails[k].append(time.monotonic())
         raise
+    return {"token": token, "user": user}
+
+
+@app.get("/api/auth/google/config")
+def google_config():
+    """웹이 구글 버튼을 그릴 때 쓰는 클라이언트 ID(공개값). 없으면 버튼을 숨긴다."""
+    return {"client_id": google_auth.client_id()}
+
+
+@app.post("/api/auth/google")
+async def google_login(body: GoogleIn, request: Request, s: Service = S):
+    if not google_auth.client_id():
+        raise HTTPException(503, "구글 로그인이 아직 설정되지 않았어요")
+    keys = [f"ip:{request.client.host if request.client else '-'}"]
+    if _limited(keys):
+        raise HTTPException(429, "로그인 시도가 너무 많아요. 10분 뒤에 다시 해 주세요")
+    try:
+        g = await run_in_threadpool(google_auth.verify, body.credential)
+    except google_auth.GoogleError as e:
+        for k in keys:
+            _fails[k].append(time.monotonic())
+        raise AuthError(str(e))
+    try:
+        token, user = s.accounts.google_login(g, body.role, body.phone, body.center, body.employee_no)
+    except NeedInfo as e:
+        raise HTTPException(428, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     return {"token": token, "user": user}
 
 

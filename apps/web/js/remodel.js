@@ -890,6 +890,7 @@ export async function customer(pid) {
     runEd = openRunEditor(document.getElementById("runEd"), {
       pid, room, presets: cabPresets, finishes: cabInfo.finishes, kinds: Object.fromEntries(cabInfo.kinds.map((k) => [k.kind, k])),
       api, toast, nameOf, candidates: cabCandidates, category: (sku) => prodOf(sku)?.category,
+      builtIn: (sku) => ["built_in", "built_in_look"].includes(prodOf(sku)?.install_type), // 빌트인·빌트인 핏만 맞춤장에 넣는다
       placed: () => (realState || project.scene_state).placements,
       preview: (ss) => { project.scene_state = ss; draw(); },
       restore: (end) => { if (realState) project.scene_state = realState; draw(); if (end) endRun(); },

@@ -1331,6 +1331,9 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .run-cta small { font-size: 12px; color: var(--graphite); }
 .run-cta.slim { margin: 4px 0 10px; padding: 9px 12px; }
 .studio.run-on .side, .studio.run-on .act-bar, .studio.run-on .bot { display: none !important; }
+/* 편집하는 동안 제품 목록은 접어 두고 3D를 넓게 (닫으면 원래대로) */
+.studio.run-on { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr) !important; grid-template-areas: "head" "stage" !important; }
+.studio.run-on .lib, .studio.run-on .lib-fold { display: none !important; }
 /* 3D 오른쪽에 붙인 패널 (3D를 덮지 않고 3D 폭만 줄인다): 고른 벽이 왼쪽 3D 가운데에 온다. 접으면 얇은 띠만 남는다 */
 .studio.run-on .stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); }
 .studio.run-on .stage > .toolbar { grid-column: 1 / -1; grid-row: 1; }
@@ -1343,7 +1346,7 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .run-ed .re-fold { flex: none; width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border-radius: 8px; }
 .run-ed .re-fold .ic { width: 18px; height: 18px; }
 .run-ed.folded { width: 52px; padding: 10px 6px; align-items: center; align-self: stretch; cursor: pointer; }
-.run-ed.folded .re-flabel { writing-mode: vertical-rl; font-size: 13px; font-weight: 700; color: var(--ink); letter-spacing: .04em; margin-top: 6px; }
+.run-ed.folded .re-flabel { writing-mode: vertical-rl; text-orientation: sideways; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 8px; } /* 한글도 옆으로 누운 한 줄 */
 .run-ed.folded .re-flabel small { font-weight: 500; color: var(--graphite); }
 .re-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .re-head h2 { margin: 1px 0 0; font-size: 16px; }
@@ -1357,6 +1360,7 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .re-first .re-first-on { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 .re-first .re-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .re-first .re-chip.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.re-first .re-chip.on small { color: #fff; opacity: .75; }
 .re-first select { width: 100%; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--sheet); font: inherit; font-size: 12.5px; }
 .re-starts { display: flex; flex-wrap: wrap; gap: 8px; }
 .re-start { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 200px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); text-align: left; cursor: pointer; }

@@ -44,3 +44,16 @@ export function josa(word, pair) {
   const has = /\d/.test(ch) ? "013678".includes(ch) : c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0;
   return word + (has ? pair[0] : pair[1]);
 }
+
+/** 먼저 넣을 빌트인 가전 칩. 이미 장에 들어간 가전·장·꾸미기 가구는 빼고, fits(sku)가 참인 것만(빌트인으로 넣을 수 있는 가전),
+ * 같은 모델은 처음 놓은 것 하나로 묶어 개수를 붙인다. */
+export function firstChips(placed, fits) {
+  const out = new Map();
+  for (const x of placed) {
+    const sku = String(x.sku || "");
+    if (x.cab || x.in_cab || sku.startsWith("decor:") || !fits(sku)) continue;
+    const c = out.get(sku);
+    if (c) c.count += 1; else out.set(sku, { sku, id: x.placement_id, count: 1 });
+  }
+  return [...out.values()];
+}
