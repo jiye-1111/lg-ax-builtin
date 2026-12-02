@@ -1451,7 +1451,7 @@ export async function customer(pid) {
     };
     const a = at();
     if (size) showFollow(a.xz, a.yaw, size, armedVerdict, armed, 0, a.carve);
-    preview({ sku: armed, center_xz: a.xz, yaw_rad: a.yaw, ...(a.snap === false ? { snap: false, ...slotArg(armed, size, a.xz, a.yaw) } : {}) }, (r) => { // 판정 색과 남는 틈
+    preview({ sku: armed, center_xz: a.xz, yaw_rad: a.yaw, snap: false, ...(a.snap === false ? slotArg(armed, size, a.xz, a.yaw) : {}) }, (r) => { // 판정 색과 남는 틈
       if (!armed || !hovering) return;
       armedVerdict = r.verdict;
       const b = lastHover && at();
@@ -1658,7 +1658,8 @@ export async function customer(pid) {
     }
     const sn = snapAt(sku, armedSize(sku), p, yaw0, null, armed === sku && armedTurned); // 미리 보기에서 붙어 있던 그 자리에 놓는다
     showGaps(null);
-    const r = await post(`/api/projects/${pid}/placements`, sn ? { sku, center_xz: sn.xz, yaw_rad: sn.yaw, snap: false, slot: !!sn.slot } : { sku, center_xz: p, yaw_rad: yaw0 });
+    // 붙은 자리든 아니든 미리 보기에 보이던 자리 그대로 놓는다 (서버가 다시 벽에 붙이면 본 자리와 달라진다)
+    const r = await post(`/api/projects/${pid}/placements`, sn ? { sku, center_xz: sn.xz, yaw_rad: sn.yaw, snap: false, slot: !!sn.slot } : { sku, center_xz: p, yaw_rad: yaw0, snap: false });
     if (shutsDoor(r.placement)) { // 놓지 않고 그대로 들고 있게 한다
       await applyStep(withSlot({ kind: "remove", id: r.placement.placement_id }, r));
       toast(`${DOOR_SHUT}. 문 앞을 비워 주세요`);
