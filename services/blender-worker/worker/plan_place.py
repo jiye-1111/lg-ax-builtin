@@ -31,7 +31,9 @@ FREE_SCALES = np.arange(0.6, 1.6001, 0.03)    # 방문 폭으로 어림한 도�
 PARALLEL_DEG = 10.0                            # 다듬을 때 스캔 벽과 이 안으로 나란한 도면 면에만 붙인다
 KEEP = 12              # (각도, 배율)마다 남길 자리
 REFINE = 40            # 다듬어 볼 자리
-NUDGE_TOP, NUDGES = 3, (-0.1, -0.05, 0.0, 0.05, 0.1)  # 가장 좋은 몇 곳 둘레를 이만큼씩 비켜 다시 다듬는다
+OPENING_NEAR_M = 0.35  # 스캔 문·창 점이 도면 문·창에서 이 안이면 겹친 것 (중심선과 벽 면 사이 + 스캔 오차)
+OPENING_BONUS_M = 0.03  # 문·창이 다 겹치면 벽이 3 cm 더 잘 맞는 것으로 친다 (벽이 비슷하게 맞을 때만 갈린다, 거리 지도 칸 크기만큼)
+NUDGE_TOP, NUDGES = 4, (-0.3, -0.15, -0.05, 0.0, 0.05, 0.15, 0.3)  # 가장 좋은 몇 곳 둘레를 이만큼씩 비켜 다시 다듬는다
 ICP_ROUNDS = 12
 
 
@@ -151,7 +153,7 @@ def _icp(pts: np.ndarray, dirs: np.ndarray, segs: np.ndarray, M: np.ndarray, t: 
     ab = B0 - A0
     ll = np.maximum((ab ** 2).sum(1), 1e-12)
     seg_deg = np.degrees(np.arctan2(ab[:, 1], ab[:, 0]))
-    for _ in range(ICP_ROUNDS):
+    for r in range(ICP_ROUNDS):
         q = pts @ np.array([[a_, b_], [-b_, a_]]) + np.array([t[0], t[1]])
         rot = math.degrees(math.atan2(b_, a_))
         diff = np.abs(((dirs + rot)[:, None] - seg_deg[None, :] + 90) % 180 - 90)
@@ -160,7 +162,7 @@ def _icp(pts: np.ndarray, dirs: np.ndarray, segs: np.ndarray, M: np.ndarray, t: 
         dist = np.sqrt(((q[:, None] - foot) ** 2).sum(2))
         dist[diff > PARALLEL_DEG] = np.inf
         j = dist.argmin(1)
-        near = dist[np.arange(len(q)), j] < 0.15
+        near = dist[np.arange(len(q)), j] < (0.3 if r < 4 else 0.15)  # 처음엔 넓게 잡아 끌어오고, 다음엔 좁혀 다듬는다
         if near.sum() < 6:
             break
         d = ab[j[near]]
@@ -190,8 +192,43 @@ def _score(field: _Field, pts, dirs, M, t):
     return field(pts @ M.T + t, _group(dirs + rot, field.main))
 
 
-def place(scan_walls, plan_room, free_scale: bool) -> Place:
-    """스캔 벽(스캔 좌표, m)이 도면 집(Room, m)의 어디에 놓이는지. free_scale: 도면 축척을 믿을 수 없을 때"""
+def opening_points(walls, openings, step: float = 0.1) -> dict[str, np.ndarray]:
+    """문·창을 벽 위 점들로: {"door": (P, 2), "window": (Q, 2)}"""
+    ws = {w.wall_id: w for w in walls}
+    out = {"door": [], "window": []}
+    for o in openings or []:
+        w = ws.get(o.wall_id)
+        if w is None:
+            continue
+        a, b = np.array(w.start, float), np.array(w.end, float)
+        L = float(np.hypot(*(b - a)))
+        if L < 1e-6:
+            continue
+        u = (b - a) / L
+        n = max(2, int(o.width_m / step) + 1)
+        t = o.offset_m + o.width_m * (np.arange(n) + 0.5) / n
+        out["window" if o.type == "window" else "door"].append(a + u * t[:, None])
+    return {k: np.concatenate(v) if v else np.zeros((0, 2)) for k, v in out.items()}
+
+
+def _door_share(scan_ops, plan_ops, M, t) -> float:
+    """스캔 문·창 점 가운데 도면의 같은 종류 문·창에서 OPENING_NEAR_M 안에 놓인 몫"""
+    hit = tot = 0
+    for k, p in scan_ops.items():
+        if not len(p):
+            continue
+        tot += len(p)
+        q = plan_ops.get(k)
+        if q is None or not len(q):
+            continue
+        d = np.sqrt((((p @ M.T + t)[:, None, :] - q[None, :, :]) ** 2).sum(2)).min(1)
+        hit += int((d < OPENING_NEAR_M).sum())
+    return hit / tot if tot else 0.0
+
+
+def place(scan_walls, plan_room, free_scale: bool, scan_openings=None) -> Place:
+    """스캔 벽(스캔 좌표, m)이 도면 집(Room, m)의 어디에 놓이는지. free_scale: 도면 축척을 믿을 수 없을 때.
+    scan_openings: 스캔 문·창. 벽만으로는 똑같이 잘 겹치는 자리(네모난 방을 180° 돌린 것 등)에서 문·창이 도면 문·창과 겹치는 쪽을 고른다."""
     segs = faces(plan_room.walls)
     scan = [w for w in scan_walls if math.dist(w.start, w.end) > 0.2]
     if len(segs) < 2 or len(scan) < 2:
@@ -227,8 +264,12 @@ def place(scan_walls, plan_room, free_scale: bool) -> Place:
         if len(picked) >= REFINE:
             break
 
+    scan_ops = opening_points(scan, scan_openings)
+    plan_ops = opening_points(plan_room.walls, plan_room.openings)
+
     def cost(M, tv):
         mean = float(_score(field, fine, fdir, M, tv).mean())
+        mean -= OPENING_BONUS_M * _door_share(scan_ops, plan_ops, M, tv)
         return mean + (0.0 if free_scale else SCALE_COST_M * abs(math.hypot(M[0, 0], M[1, 0]) - 1))
 
     tried = []

@@ -28,8 +28,9 @@ def plan_read() -> PlanRead:
              ((m, -0.1), (m, 7.0), False), ((-0.1, 3.7), (m, 3.7), False), ((m, 2.8), (m + 3.95, 2.8), False)]
     walls = [PlanWall(x1=f(*a)[0], y1=f(*a)[1], x2=f(*b)[0], y2=f(*b)[1], exterior=e) for a, b, e in lines]
     return PlanRead(readable=True, scale_from="dimensions", walls=walls,
-                    openings=[PlanOpening(type="window", wall=0, offset_mm=1200, width_mm=1800),
-                              PlanOpening(type="door", wall=5, offset_mm=3200, width_mm=900)])
+                    # 스캔 문(위 벽 x 0.6~1.5)은 도면에서 10 cm 옆, 아래 벽 창은 스캔이 놓쳤다
+                    openings=[PlanOpening(type="door", wall=5, offset_mm=800, width_mm=900),
+                              PlanOpening(type="window", wall=0, offset_mm=1100, width_mm=1500)])
 
 
 def draw(read: PlanRead) -> bytes:
@@ -41,6 +42,14 @@ def draw(read: PlanRead) -> bytes:
     d = ImageDraw.Draw(im)
     for w in read.walls:
         d.line([px(w.x1, w.y1), px(w.x2, w.y2)], fill=(30, 30, 30), width=int((0.2 if w.exterior else 0.1) * PX_PER_M))
+    for o in read.openings:  # 문·창: 벽을 끊고 얇은 선
+        w = read.walls[o.wall]
+        L = ((w.x2 - w.x1) ** 2 + (w.y2 - w.y1) ** 2) ** 0.5
+        ux, uy = (w.x2 - w.x1) / L, (w.y2 - w.y1) / L
+        a = (w.x1 + ux * o.offset_mm, w.y1 + uy * o.offset_mm)
+        b = (a[0] + ux * o.width_mm, a[1] + uy * o.width_mm)
+        d.line([px(*a), px(*b)], fill="white", width=int(0.22 * PX_PER_M))
+        d.line([px(*a), px(*b)], fill=(60, 60, 60), width=2)
     d.text((PAD, 24), "PLAN (test)", fill=(60, 60, 60))
     OUT.mkdir(exist_ok=True)
     path = OUT / "plan_fit_plan.png"

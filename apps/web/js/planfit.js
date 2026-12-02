@@ -18,15 +18,27 @@ const el = (name, attrs = {}, parent) => {
 export function resultSentence(fp) {
   const a = fp?.applied;
   if (!a) return "";
+  if (a.by === "plan") { // 도면 기준 구조: 집 전체 벽·문·창·바닥은 도면, 가구는 스캔
+    const add = (a.added || []).length;
+    return `도면대로 집 전체 벽·문·창을 만들고 스캔한 가구를 맞춘 자리에 올렸어요${add ? `. 스캔에 없던 문·창 ${add}곳도 달았어요` : ""}${fp.scale_from !== "dimensions" ? ". 치수가 없는 도면이라 크기는 스캔에 맞췄어요" : ""}`;
+  }
   if (a.by === "place") {
-    if (!a.walls.length) return fp.scale_from === "dimensions" ? "스캔한 자리를 도면에 맞췄어요. 벽 길이는 도면과 이미 같아요" : "스캔한 자리를 도면에 맞췄어요. 이 도면은 치수가 없어서 벽 길이는 스캔 그대로예요";
-    return `스캔한 자리를 도면에 맞추고 벽 ${a.walls.length}곳 길이를 도면 치수로 바로잡았어요`;
+    if (fp.scale_from !== "dimensions") return "스캔한 자리를 도면에 맞췄어요. 이 도면은 치수가 없어서 벽과 문·창은 스캔 그대로예요";
+    const parts = [];
+    if (a.walls.length) parts.push(`벽 ${a.walls.length}곳`);
+    const ops = (a.openings || []).length;
+    if (ops) parts.push(`문·창 ${ops}곳`);
+    const add = (a.added || []).length;
+    if (!parts.length && !add) return "스캔한 자리를 도면에 맞췄어요. 벽과 문·창은 도면과 이미 같아요";
+    const fixed = parts.length ? `${parts.join("과 ")}을 도면 치수로 바로잡${add ? "고" : "았어요"}` : "";
+    return `스캔한 자리를 도면에 맞추고 ${fixed}${add ? `${fixed ? " " : ""}스캔에 없던 문·창 ${add}곳을 달았어요` : ""}`;
   }
   return "스캔한 곳을 도면에서 찾지 못했어요. '도면에 맞추기'에서 자리를 놓아 주세요";
 }
 
 /** 맞추기 화면을 연다. onDone(project): 자리를 저장한 뒤 */
 export async function openPlanFit(pid, onDone) {
+  if (document.querySelector(".pf")) return null; // 이미 열려 있다
   const view = await api(`/api/projects/${pid}/floorplan/place`);
   const free = view.scale_from !== "dimensions"; // 치수가 적힌 도면은 축척이 맞으니 키우기 손잡이를 감춘다
   const auto = view.place;
@@ -83,9 +95,15 @@ export async function openPlanFit(pid, onDone) {
       width: img.w / img.px_per_m, height: img.h / img.px_per_m, class: "pf-img", preserveAspectRatio: "none" }, base);
   }
   for (const w of view.plan.walls) el("line", { x1: w.a[0], y1: w.a[1], x2: w.b[0], y2: w.b[1], class: "pf-plan", "stroke-width": w.t || 0.1 }, base);
+  // 도면 문·창: 벽을 끊고 얇은 선 (도면 그리는 방식)
+  for (const o of view.plan.openings || []) {
+    el("line", { x1: o.a[0], y1: o.a[1], x2: o.b[0], y2: o.b[1], class: "pf-gap" }, base);
+    el("line", { x1: o.a[0], y1: o.a[1], x2: o.b[0], y2: o.b[1], class: `pf-op ${o.type}` }, base);
+  }
   const scanG = el("g", { class: "pf-scan", tabindex: "0", role: "img", "aria-label": "스캔한 평면" }, svg);
   const hit = el("polygon", { class: "pf-hit" }, scanG); // 잡기 쉬운 면 (벽 둘레 볼록 껍질)
   for (const w of view.scan) el("line", { x1: w.a[0], y1: w.a[1], x2: w.b[0], y2: w.b[1] }, scanG);
+  for (const o of view.scan_openings || []) el("line", { x1: o.a[0], y1: o.a[1], x2: o.b[0], y2: o.b[1], class: `pf-sop ${o.type}` }, scanG);
   const ui = el("g", { class: "pf-ui" }, svg);
   const frame = el("polygon", { class: "pf-frame" }, ui);
   const stem = el("line", { class: "pf-stem" }, ui);

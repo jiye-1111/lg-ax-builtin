@@ -84,3 +84,19 @@ def test_does_not_stretch_onto_the_far_face_of_a_thin_wall():
     right = apply(pl, scan[1].start)[0]
     assert pl.found and abs(pl.scale - 1) < 0.01
     assert right < 4.0, right
+
+
+def test_doors_break_the_tie_of_a_plain_rectangle_room():
+    # 네모난 방은 180° 돌려도 벽이 똑같이 겹친다 → 문이 도면 문과 겹치는 쪽을 고른다
+    from core.models import Opening
+    pts = [(0.1, 0.1), (3.95, 0.1), (3.95, 5.9), (0.1, 5.9)]
+    truth = [W(f"s{i}", pts[i], pts[(i + 1) % 4]) for i in range(4)]
+    plan = plan_home()
+    plan.walls.pop()  # 붙박이장 벽을 빼서 A 방을 위아래 같은 네모로
+    # 도면: A 방 아래 바깥벽(w1, (0,0)→(9,0))에 문 x 1.0~1.9
+    plan = plan.model_copy(update={"openings": [Opening(opening_id="d1", type="door", wall_id="w1", offset_m=1.0, width_m=0.9, height_m=2.1)]})
+    scan_door = [Opening(opening_id="d1", type="door", wall_id="s0", offset_m=0.9, width_m=0.9, height_m=2.1)]
+    for deg in (0, 180):
+        scan = moved(truth, deg, (5, 5))
+        pl = place(scan, plan, free_scale=False, scan_openings=scan_door)
+        assert off(pl, scan, truth) < 0.03, deg

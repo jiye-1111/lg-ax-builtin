@@ -40,13 +40,20 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   const fp = (await get(`/api/projects/${pid}`)).floorplan;
   check("올리면 스캔한 곳을 도면에서 찾는다", fp.place?.found && fp.place.auto, JSON.stringify(fp.place));
   const room = await get(`/api/projects/${pid}/room`);
-  const w1 = room.walls.find((w) => w.wall_id === "w1");
-  check("겹친 도면 벽에 맞춰 길이를 바로잡는다", Math.abs((w1.measured?.length_m || 0) - 5.23) < 0.006, JSON.stringify(w1.measured));
-  check("3D는 스캔한 방 그대로", room.walls.length === 4);
+  // 지예: 전체 구조는 도면 기준, 스캔은 가구와 3D 표현에
+  check("3D 구조는 도면 집 전체", fp.applied.by === "plan" && room.walls.length > 4 && room.walls.every((w) => w.wall_id.startsWith("f")), String(room.walls.length));
+  const d1 = room.openings.find((o) => o.opening_id === "d1");
+  check("스캔 문은 이름 그대로 도면 자리·폭으로", d1 && Math.abs(d1.width_m - 0.9) < 1e-6, JSON.stringify(d1));
+  check("스캔이 놓친 창을 도면대로 단다", fp.applied.added.length === 1 && room.openings.some((o) => o.opening_id === fp.applied.added[0] && o.type === "window"));
+  await page.waitForSelector(".pf .pf-hit", { timeout: 30000 });
+  check("도면을 처음 붙이면 맞추기 화면이 바로 열린다", await page.isVisible(".pf-stage svg"));
+  check("도면 문·창도 보인다", (await page.locator(".pf-op").count()) === 2);
+  await shot("0-start-open.png");
+  await page.click("#pfClose");
   await page.waitForSelector("#planFitBtn:not([hidden])");
   check("도구 줄에 '도면 맞추기'가 생긴다", await page.isVisible("#planFitBtn"));
   const say = await page.textContent("#fpBox");
-  check("결과를 숫자 없이 한 문장으로", /스캔한 자리를 도면에 맞추고 벽 \d곳 길이를/.test(say), say.trim().slice(0, 80));
+  check("결과를 한 문장으로", /도면대로 집 전체 벽·문·창을 만들고 스캔한 가구를 맞춘 자리에 올렸어요/.test(say), say.trim().slice(0, 120));
   await shot("1-uploaded.png");
 
   await page.click("#planFitBtn");
@@ -69,6 +76,10 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.mouse.move(cx + 120, cy - 60, { steps: 8 });
   await page.mouse.up();
   check("끌면 안내 문장이 바뀐다", /이 자리로 맞추기/.test(await page.textContent("#pfSay")));
+  // 지예: 옮기려고 누르면 큰 검정 테두리가 생겨 도면을 가린다 (눌러서 잡은 것에 포커스 테두리가 그려지면 안 된다)
+  const ring = await page.evaluate(() => { const a = document.activeElement, cs = getComputedStyle(a);
+    return { el: a.getAttribute("class") || a.tagName, outline: cs.outlineStyle, width: cs.outlineWidth }; });
+  check("눌러서 옮겨도 검정 테두리가 생기지 않는다", ring.outline === "none" || ring.width === "0px", JSON.stringify(ring));
   await shot("3-dragged.png");
   // 돌리기 손잡이
   const rh = await page.locator(".pf-rot").boundingBox();
