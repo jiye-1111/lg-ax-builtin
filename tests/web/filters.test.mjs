@@ -111,3 +111,30 @@ test("검색에 용량을 어림수로 넣으면 그 근처 용량을 찾는다 
   assert.ok(matchesQuery("832", fridge));
   assert.ok(!matchesQuery("냉장고 600", fridge));
 });
+
+// 대분류(주방·세탁…)와 품목은 늘 같은 쪽을 가리킨다
+import { scopeAfter, scopeRestore } from "../../apps/web/js/filters.js";
+const GROUPS = [["kitchen", "주방", ["refrigerator", "dishwasher"]], ["laundry", "세탁·의류", ["washer", "dryer"]], ["air", "에어컨·공기", ["air_conditioner"]]];
+
+test("대분류를 바꾸면 품목은 비운다", () => {
+  assert.deepEqual(scopeAfter({ grp: "kitchen", cat: "refrigerator" }, { grp: "laundry" }, GROUPS), { grp: "laundry", cat: "" });
+  assert.deepEqual(scopeAfter({ grp: "kitchen", cat: "" }, { grp: "" }, GROUPS), { grp: "", cat: "" });
+});
+
+test("다른 대분류의 품목을 고르면 대분류도 그쪽으로 (추천 보기·하우니에서 골라도)", () => {
+  assert.deepEqual(scopeAfter({ grp: "kitchen", cat: "" }, { cat: "washer" }, GROUPS), { grp: "laundry", cat: "washer" });
+  assert.deepEqual(scopeAfter({ grp: "", cat: "" }, { cat: "dishwasher" }, GROUPS), { grp: "kitchen", cat: "dishwasher" });
+});
+
+test("품목만 빼면 대분류는 남는다", () => {
+  assert.deepEqual(scopeAfter({ grp: "kitchen", cat: "refrigerator" }, { cat: "" }, GROUPS), { grp: "kitchen", cat: "" });
+});
+
+test("저장된 화면 상태를 되살릴 때 품목이 지워지지 않는다", () => {
+  // 대분류가 생기기 전에 저장한 상태: 품목만 있다
+  assert.deepEqual(scopeRestore({ cat: "washer" }, GROUPS), { grp: "laundry", cat: "washer" });
+  // 어긋나게 저장된 상태: 품목 쪽을 믿는다
+  assert.deepEqual(scopeRestore({ grp: "kitchen", cat: "washer" }, GROUPS), { grp: "laundry", cat: "washer" });
+  assert.deepEqual(scopeRestore({ grp: "nope", cat: "" }, GROUPS), { grp: "", cat: "" });
+  assert.deepEqual(scopeRestore({ grp: "air" }, GROUPS), { grp: "air", cat: "" });
+});
