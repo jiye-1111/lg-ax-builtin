@@ -216,3 +216,12 @@ def test_a_timeout_is_not_tried_again(monkeypatch):
     with pytest.raises(PlanReadError):
         plan_read.read_plan(b"x", "image/png", provider="openai")
     assert made["max_retries"] == 0 and made["timeout"] >= 100
+
+
+@pytest.mark.parametrize("reason", ["실제 크기를 mm 단위로 정할 근거가 없어요", "문 하나를 기준으로 가정해도 될지 알려 주세요", "축척을 어림할 수 없어요"])
+def test_other_ways_of_asking_about_size_also_get_a_go_ahead(monkeypatch, reason):
+    # 서버에서 같은 도면을 다섯 번 읽었더니 두 번은 크기를 되묻는 말로 끝났다
+    monkeypatch.delenv("PLAN_AI_TILES", raising=False)
+    asks = PlanRead(readable=False, scale_from="none", reason=reason)
+    c = TwoAnswers(asks, box().model_copy(update={"scale_from": "door_width"}))
+    assert read_plan(b"x", "image/png", client=c, provider="openai").readable and len(c.calls) == 2
