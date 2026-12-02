@@ -77,6 +77,10 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.mouse.move(cx + 120, cy - 60, { steps: 8 });
   await page.mouse.up();
   check("끌면 안내 문장이 바뀐다", /이 자리로 맞추기/.test(await page.textContent("#pfSay")));
+  // 지예: 옮기려고 누르면 큰 검정 테두리가 생겨 도면을 가린다 (눌러서 잡은 것에 포커스 테두리가 그려지면 안 된다)
+  const ring = await page.evaluate(() => { const a = document.activeElement, cs = getComputedStyle(a);
+    return { el: a.getAttribute("class") || a.tagName, outline: cs.outlineStyle, width: cs.outlineWidth }; });
+  check("눌러서 옮겨도 검정 테두리가 생기지 않는다", ring.outline === "none" || ring.width === "0px", JSON.stringify(ring));
   await shot("3-dragged.png");
   // 돌리기 손잡이
   const rh = await page.locator(".pf-rot").boundingBox();
