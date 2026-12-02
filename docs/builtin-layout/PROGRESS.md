@@ -1,0 +1,55 @@
+# 빌트인 자동 설계 진행 기록
+
+단계가 끝날 때마다 아래 열 가지를 적는다. 계획은 [PLAN.md](PLAN.md), 규칙은 [RULES.md](RULES.md).
+
+## 2026-12-02 · Phase 0 ~ 2 (일자형 벽 자동 채움)
+
+### 1. 구현한 것
+- 설계 데이터: `KitchenAssembly → WallRun → CabinetModule · ApplianceSlot · FinishComponent` (`recommender/assembly.py`), `scene_state.kitchen_assembly`에 schema_version 1로 저장, `migrate`.
+- 파라메트릭 가변 모듈: 수납장·상부장 폭을 300~900 안에서 같은 폭으로 나누고, 폭이 바뀌면 문짝 수를 다시 정한다. 가전 장은 모델 공식 기준 치수 그대로.
+- 일자형 자동 채움 (`recommender/autofill.py`): 높이 구간별 빈 구간(하부·키큰장·상부), 키큰장 블록 → 싱크·식기세척기 → 손질 작업대 → 조리기기 → 나머지 수납, 상부장·후드장, 창·문 피하기, 남는 폭 처리, 키큰장 쪽 자동 선택, 안 되면 까닭.
+- 천장: 확인한 천장이면 상부장을 최대 1000 mm까지 키우고 위는 기존 천장 마감판. 모르면 가설계 표시.
+- 마감: 연속 상판(키큰장·빈 곳에서 끊고 3000 mm 넘으면 장 경계에 이음부), 연속 걸레받이(식기세척기 앞은 따로), 옆 벽 쪽 틈막이판(하부는 장, 상부는 장 부재), 열린 끝과 키큰장 옆면 측면 마감판, 조리기기·싱크 타공 상태.
+- 가전 교체: 같은 조합을 지키고 가전 장 폭만 새 모델 기준으로 바꾼 뒤 옆 가변 장·상판·걸레받이를 다시 맞춘다. 같은 역할의 장은 그대로 이어 써서 마감 색이 남는다. 안 맞으면 저장하지 않고 까닭과 반대쪽 배치 대안.
+- 세트를 편집기에서 고치거나 지우면 상판·걸레받이를 다시 계산(`_asm_refresh`).
+- 화면: 벽면 맞춤가구 편집기의 `이 벽 자동 채우기`(미리보기 → 적용 / 키큰장 반대쪽 / 취소), 설계안 벽의 `빌트인 조합 가전` 바꾸기, 3D 연속 상판·걸레받이(`viewer.setAssembly`), 장마다 따로 있던 상판·걸레받이는 숨김.
+
+### 2. 바꾼 파일
+- 새로: `data/rules/builtin_layout.json`, `services/recommender/recommender/assembly.py`, `services/recommender/recommender/autofill.py`, `services/core/core/service_assembly.py`, `tests/unit/test_assembly.py`, `tests/unit/test_autofill.py`, `tests/integration/test_assembly_api.py`, `docs/builtin-layout/*`
+- 고침: `services/core/core/service.py`(믹스인), `service_runs.py`(세트 바뀔 때 다시 계산), `services/api/api/main.py`(API 5개), `apps/web/js/wallrun.js`, `viewer.js`, `cabinet.js`, `remodel.js`, `apps/web/studio.css`, `apps/web/sw.js`(v141), `tests/web/cabinet.test.mjs`
+
+### 3. 다시 쓴 기존 코드
+- 벽면 세트(`runs.layout`, `_run_apply`, `_run_report`, 편집기 되돌리기·저장), 장 부재(`cabinet.py`·`cabinet.js`·`cabinet3d.js`), 가전 장 공식 치수(`_run_cfg → suggest`, `install_rules.json`), 천장 마감판(`runs._fills`), 판정(`_rejudge_all`, `cab_check`), 가전 후보(`service_kitchen._candidates`), 정면도 좌표(`frame`, `from_s`).
+
+### 4. 실제로 돌린 테스트
+- `uv run pytest tests/unit/test_assembly.py tests/unit/test_autofill.py tests/integration/test_assembly_api.py` → 38 passed.
+- `node --test tests/web/*.test.mjs` → 217 passed.
+- 전체 `uv run pytest` (배포 스크립트 테스트 1개 제외) → 3066 passed, 1 failed. 실패 1개는 `test_ai_style.py::test_without_api_key_uses_rules`: 이 PC 환경에 OpenAI 키가 있어 엔진이 openai로 잡힌다(이번 변경과 무관). 제외한 `test_deploy.py::test_pages_build_writes_api_base`는 이 PC에 WSL bash가 없어 돌지 않는다.
+- 브라우저(로컬 서버, 실제 스캔 샘플로 만든 새 테스트 집): 창 많은 벽(벽 1)은 "991 mm 구간에 2,803 mm가 더 필요" 안내만 하고 아무것도 만들지 않음 / 벽 8(10.7 m) 자동 채움 미리보기 → 적용 / 천장 2,780 mm 확인 뒤 다시 채움 → 상부장 1000 mm + 위 마감판 330 mm / 냉장고를 Z386GBB281로 교체 → 냉장고장 폭이 줄고 옆 수납장·상부장 폭이 늘어남, 겹침 없음.
+- 브라우저에서 찾아 고친 것: 냉장고장에 측면 마감판을 붙이면 외경이 36 mm 커져 옆 장과 겹치던 것(두 번 채워 폭 반영), 상부 줄 틈막이판이 바닥으로 내려가 겹치던 것(상부장 부재로), 틈막이판 앞선이 장과 달라 보이던 것(옆 장 깊이로).
+
+### 5. 아직 안 된 것
+- ㄱ·ㄷ·11자·아일랜드·반도형, 코너 연결, 후보 평가·추천 3~4개(Phase 3).
+- 팬트리·오븐장 자동 배치(지금은 냉장고 블록만), 김치냉장고 두 대 이상 조합 화면.
+- 추천 조합 사이드바, 모듈 잠금, 벽면 단위 재질 일괄 변경, 모듈 삭제 후 채우기 선택지(Phase 4).
+- 상판 타공 구멍은 3D에 아직 안 그린다(연속 상판 한 장으로 그림). 상태만 데이터에 있다.
+- 천장 단차(벽마다 하나의 천장 높이만 씀).
+
+### 6. 확인된 문제
+- 식기세척기 공식 장 높이(850)가 하부장(910)보다 낮아 연속 상판 아래 60 mm가 빈다. 상판은 `확인 필요`로 표시하고 까닭을 적는다(제품 다리 높이·설치 설명서 확인 필요).
+- 첫 상부장 왼쪽(냉장고장 옆) 측면 마감 안내가 키큰장 옆이어도 뜬다 (`runs.layout` 기존 안내 규칙).
+
+### 7. 추가로 확인해야 할 공식 설치 기준
+- 식기세척기 빌트인 장 높이·걸레받이 높이 범위(모델별), 인덕션 타공 치수(카탈로그 4개 모델만 있음), 싱크볼 타공, 후드 배기·설치 높이, 냉장고 상부·후면 방열 여유(모델별).
+
+### 8. 임의로 정한 설계 조건
+- `data/rules/builtin_layout.json`의 설계 기본값 전부 (RULES.md 표). 특히 손질 작업대 600, 상판 한 장 3000, 옆 벽 틈막이판 50, 상부장 최대 1000.
+- 기본 가전: 카탈로그 후보 맨 앞 모델(공식 기준 있는 모델 먼저). 추천 제품으로 표시.
+
+### 9. 기존 기능에 미치는 영향
+- 예전 저장본은 `kitchen_assembly`가 없어 그대로 열린다. 손으로 만든 세트·장은 바뀌지 않는다(자동 채움을 적용한 벽만 그 세트가 바뀐다).
+- 설계안 벽의 장은 상판·걸레받이를 장마다 그리지 않고 연속 상판으로 그린다. 판정·치수는 같다.
+
+### 10. 다음 단계
+- Phase 3: 벽마다 `zones`를 돌려 ㄱ·ㄷ·11자 후보를 만들고 코너장으로 잇기, 아일랜드 통로 판정(`islandPassage` 600), 평가 지표 계산, 3~4개 추천.
+- Phase 5용 레퍼런스 사진 5장 업로드 필요.

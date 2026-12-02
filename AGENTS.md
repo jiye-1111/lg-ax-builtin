@@ -1,7 +1,7 @@
 # AGENTS.md — 프로젝트 규칙 (CLAUDE.md와 같은 내용 유지)
 
 LiDAR 스캔 기반 LG 빌트인 가전 공간 설계 서비스. **시연 전용 프로토타입**, 팀 PC에서 전부 로컬 실행.
-기획: `기획.md` · 구현 계획: `plan.md` · 구성요소 스펙: `docs/specs/`
+기획: `기획.md` · 구현 계획: `plan.md` · 구성요소 스펙: `docs/specs/` · 빌트인 자동 설계: `docs/builtin-layout/` (계획·규칙·진행)
 
 ## 실행 명령
 ```bash

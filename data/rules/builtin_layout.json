@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "_note": "벽면 자동 채움(services/recommender/recommender/assembly.py)이 쓰는 설계 규칙. 단위 mm. 여기 값은 전부 HouseTwin이 정한 설계 기본값이거나 권장 규칙이다. 제조사 설치 기준은 여기 넣지 않고 data/catalog/install_rules.json(모델별)만 쓴다. 근거·적용 범위는 docs/builtin-layout/RULES.md.",
+  "design_defaults": {
+    "storage_min_w": {"value": 300, "basis": "이보다 좁은 수납장은 쓰기 어려워 만들지 않는다 (설계 기본값)"},
+    "storage_max_w": {"value": 900, "basis": "한 모듈 최대 폭. 넘으면 나눈다 (기존 프리셋 최대 폭 900, 설계 기본값)"},
+    "door_max_w": {"value": 600, "basis": "문 한 짝 최대 폭. 넘으면 두 짝 (설계 기본값)"},
+    "filler_max_w": {"value": 100, "basis": "이 안의 틈은 틈막이판으로 막는다 (runs.FILLER_MAX_MM와 같은 값)"},
+    "side_wall_filler_w": {"value": 50, "basis": "옆 벽에 바로 붙는 장은 문·손잡이가 벽에 닿지 않게 틈막이판을 둔다 (설계 기본값)"},
+    "prep_min_w": {"value": 600, "basis": "싱크와 조리기기 사이 손질 작업대 최소 폭 (설계 기본값, 공식 기준 아님)"},
+    "landing_w": {"value": 600, "basis": "키큰장 블록 옆에 먼저 두는 작업대 폭 (설계 기본값)"},
+    "base_window_sill_min": {"value": 950, "basis": "창 아래턱이 이보다 높으면 그 아래에 하부장을 둔다 (runs._gaps와 같은 값)"},
+    "upper_base_mm": {"value": 1450, "basis": "상부장 밑면 높이 (cabinet.KINDS wall.hang과 같은 값)"},
+    "upper_h_max": {"value": 1000, "basis": "천장에 맞춰 상부장을 키울 수 있는 최대 높이 (설계 기본값)"},
+    "counter_thk": {"value": 30, "basis": "상판 두께 (cabinet.BASE2와 같은 값)"},
+    "counter_overhang": {"value": 20, "basis": "상판이 장 앞으로 나오는 길이 (cabinet.js OVERHANG와 같은 값)"},
+    "counter_slab_max": {"value": 3000, "basis": "상판 한 장 최대 길이. 넘으면 장 경계에서 이음부를 둔다 (설계 기본값, 실제 자재 규격은 확인 필요)"}
+  },
+  "recommend": [
+    {"id": "dw_next_to_sink", "label": "식기세척기는 싱크 바로 옆", "basis": "세척존 동선 (일반 설계 권장)", "applies": "straight"},
+    {"id": "prep_between_sink_cooktop", "label": "싱크와 조리기기 사이에 손질 작업대", "basis": "작업 순서 (일반 설계 권장)", "applies": "straight"},
+    {"id": "tall_block_at_end", "label": "키큰장·가전장 블록은 벽면 끝", "basis": "작업대가 끊기지 않게 (일반 설계 권장)", "applies": "straight"},
+    {"id": "fridge_pantry_together", "label": "냉장고와 팬트리를 붙인다", "basis": "보관존 (일반 설계 권장)", "applies": "straight"}
+  ],
+  "required": [
+    {"id": "no_upper_over_window", "label": "창을 가리는 상부장·키큰장은 만들지 않는다", "basis": "구조 제약"},
+    {"id": "no_block_door", "label": "문·통로 앞에는 장을 두지 않는다", "basis": "구조 제약"},
+    {"id": "keep_install_space", "label": "가전 설치 여유·방열 공간을 마감재로 메우지 않는다", "basis": "제조사 기준이 있으면 그 값, 없으면 확인 필요"}
+  ]
+}
