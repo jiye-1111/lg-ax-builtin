@@ -787,8 +787,8 @@ export function makeViewer(el, handlers = {}) {
   };
 
   // ---------- 집어 들기 (건축 모드) ----------
-  // 고른 제품·스캔 가구를 살짝 띄워 커서를 따라오게 하고, 다시 누르면 내려놓는다.
-  const LIFT = 0.12;
+  // 고른 제품·스캔 가구가 커서를 따라오고, 다시 누르면 내려놓는다.
+  // 들고 있어도 띄우지 않는다: 띄우면 비스듬히 볼 때 다른 자리에 있는 것처럼 보여서 놓으면 자리가 달라 보였다
   const heldNodes = (item) => {
     if (item.kind === "placement") return products.children.filter((c) => c.userData.placementId === item.id);
     if (item.kind === "router") return routerG.visible && routerG.children.length ? [routerG] : [];
@@ -844,7 +844,7 @@ export function makeViewer(el, handlers = {}) {
     for (const { node, baseY, off, rot } of held.nodes) {
       // 벽에 건 것은 들어 올리지 않고 벽을 따라 그 높이 그대로 움직인다
       // 그룹으로 든 다른 구성원(off)은 처음 간격·방향 그대로 따라온다
-      node.position.set(held.xz[0] + (off?.[0] || 0), held.surface === "wall" ? held.y : (off ? baseY : top ?? baseY) + held.lift, held.xz[1] + (off?.[1] || 0));
+      node.position.set(held.xz[0] + (off?.[0] || 0), held.surface === "wall" ? held.y : off ? baseY : top ?? baseY, held.xz[1] + (off?.[1] || 0));
       node.rotation.set(0, off ? rot : rotY(held.kind, held.yaw), 0);
     }
   };
@@ -857,8 +857,6 @@ export function makeViewer(el, handlers = {}) {
     if (busy !== wasBusy) { wasBusy = busy; el.closest(".canvas")?.classList.toggle("moving-item", busy); }
     outlineG.visible = !held;
     if (!held) return;
-    const target = held.dropping ? 0 : LIFT;
-    held.lift += (target - held.lift) * 0.3;
     placeHeld();
   }
 
@@ -1809,7 +1807,7 @@ export function makeViewer(el, handlers = {}) {
       [...nodes, ...more.map((m) => m.node)].forEach((n) => { if (n.userData.placementId) n.userData.dirty = true; }); // 들어 옮긴 것은 다시 그릴 때 새로 만든다
       held = { ...item, group: members.length > 0, start: [...item.xz], valid: [...item.xz],
         nodes: [...nodes.map((n) => ({ node: n, baseY: n.position.y, orig: n.position.clone(), rot: n.rotation.y })), ...more],
-        lift: 0, dropping: false, y: nodes[0].position.y,
+        dropping: false, y: nodes[0].position.y,
         // 윗면에 올린 물건은 잡은 높이의 평면을 따라간다 (끌어서 잡으면 누른 자리 차이는 onMove에서 잰다)
         plane: item.surface ? nodes[0].position.y : 0,
         grab: item.surface ? [0, 0] : grabOffset(item.xz, grabPoint) };
