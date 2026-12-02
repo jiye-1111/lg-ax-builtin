@@ -1456,6 +1456,19 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .re-ceil .cab-num i { bottom: 7px; }
 .re-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .re-tools .re-usage { margin: 0; }
+.re-tools > button + button { margin-left: 6px; }
+/* 이 벽 자동 채우기 · 빌트인 조합 가전 */
+.re-auto, .re-asm { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: #fbf7f2; border: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
+.re-auto h3, .re-asm h4 { margin: 0; font-size: 14px; }
+.re-auto h3 small, .re-asm h4 small { font-weight: 400; color: var(--muted, #6b6f75); margin-left: 6px; }
+.re-auto-list, .re-auto-issues { margin: 0; padding-left: 18px; font-size: 13px; }
+.re-asm ul { margin: 0; list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.re-asm li { display: flex; align-items: center; gap: 8px; }
+.re-asm li > span { min-width: 72px; font-size: 13px; }
+.re-asm select { flex: 1; min-width: 0; }
+.re-auto-row { margin: 0; font-size: 13px; }
+.re-auto-issues .lv-no { color: #b3261e; }
+.re-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #eef0f2; color: #4a4f55; font-size: 11px; }
 .re-pend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px 6px 12px; margin-bottom: 6px; border-radius: 12px; border: 1.5px dashed var(--lg); background: #fff; font-size: 12.5px; }
 .re-pend > span:first-child { flex: 1 1 auto; align-self: center; }
 .re-pos { display: inline-flex; align-items: center; gap: 4px; }

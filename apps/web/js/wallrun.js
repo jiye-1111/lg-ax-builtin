@@ -472,6 +472,101 @@ export function openRunEditor(mount, ctx, start = {}) {
   const leaveHtml = () => (st.leaving ? `<div class="re-leave" role="alertdialog" aria-label="저장하지 않은 변경"><span>저장하지 않은 변경이 있어요</span>
     <button class="primary small" id="reLeaveSave">저장하고 닫기</button><button class="ghost small" id="reLeaveDrop">저장하지 않고 닫기</button><button class="ghost small" id="reLeaveBack">계속 고치기</button></div>` : "");
 
+  // ---------- 이 벽 자동 채우기 (빌트인 설계안, docs/builtin-layout/PLAN.md) ----------
+  // 미리보기(저장 안 함) → 적용하면 그 벽 세트를 설계안대로 바꾼다. 가전은 고른 게 없으면 카탈로그 후보(추천 표시)
+  const asmRun = () => (ctx.assembly?.()?.runs || []).find((r) => r.run_id === st.run_id && r.wall_id === st.wall_id) || null;
+  const autoPreview = async (body) => {
+    if (st.busy) return;
+    if (st.dirty) { ctx.toast("저장하지 않은 변경이 있어요. 저장하거나 되돌린 뒤 자동 채우기를 해 주세요", true); return; }
+    st.busy = true; render();
+    try {
+      const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/autofill/preview`, { method: "POST", body: JSON.stringify({ wall_id: st.wall_id, ...body }) });
+      if (!r.ok) { ctx.toast((r.plan.issues[0] || {}).label || "이 벽은 자동으로 채울 수 없어요", true); return; }
+      st.auto = { body: { ...body, tall_side: r.plan.tall_side, apps: r.apps }, res: r };
+      st.swap = null; st.sel = null; st.adding = false;
+      ctx.preview(r.scene_state);
+    } catch (e) { ctx.toast(e.message, true); }
+    finally { st.busy = false; render(); }
+  };
+  const afterSave = async (r, msg) => {
+    st.auto = null; st.swap = null; st.savedAny = true;
+    ctx.saved(r);
+    ctx.toast(msg);
+    st.busy = false;
+    await loadWall(st.wall_id);
+  };
+  const autoApply = async () => {
+    if (!st.auto || st.busy) return;
+    st.busy = true; render();
+    try {
+      const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/autofill`, { method: "POST", body: JSON.stringify({ wall_id: st.wall_id, ...st.auto.body }) });
+      await afterSave(r, "이 벽을 빌트인 조합으로 채웠어요");
+    } catch (e) { ctx.toast(e.message, true); }
+    finally { st.busy = false; render(); }
+  };
+  const autoCancel = () => { st.auto = null; st.swap = null; ctx.restore(); refresh(); render(); };
+  const swapPreview = async (slot, sku) => {
+    const ar = asmRun();
+    if (!ar || st.busy) return;
+    st.busy = true; render();
+    try {
+      const body = { run_id: ar.run_id, slot_id: slot, sku };
+      const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/swap/preview`, { method: "POST", body: JSON.stringify(body) });
+      if (!r.ok) {
+        ctx.toast(`${(r.plan.issues[0] || {}).label || "이 모델로는 지금 조합을 맞출 수 없어요"}${r.alternative ? " · 키큰장을 반대쪽에 두면 들어가요" : ""}. 지금 설계는 그대로 둬요`, true);
+        return;
+      }
+      st.swap = { body, res: r };
+      ctx.preview(r.scene_state);
+    } catch (e) { ctx.toast(e.message, true); }
+    finally { st.busy = false; render(); }
+  };
+  const swapApply = async () => {
+    if (!st.swap || st.busy) return;
+    st.busy = true; render();
+    try {
+      const r = await ctx.api(`/api/projects/${ctx.pid}/assembly/swap`, { method: "POST", body: JSON.stringify(st.swap.body) });
+      await afterSave(r, "가전을 바꾸고 옆 장과 상판을 다시 맞췄어요");
+    } catch (e) { ctx.toast(e.message, true); }
+    finally { st.busy = false; render(); }
+  };
+  const ROLE_KO = { tall: "키큰장", storage: "수납장", prep: "손질 작업대", sink: "싱크", dishwasher: "식기세척기", cooktop: "인덕션",
+    upper: "상부장", hood: "후드장", filler: "틈막이판" };
+  const SLOT_KO = { fridge: "냉장고", dishwasher: "식기세척기", cooktop_base: "인덕션" };
+  const autoHtml = () => {
+    const a = st.auto, p = a.res.plan, f = p.finishes, apps = a.res.apps || {};
+    const app = (x, what) => (x?.sku ? `<li>${esc(what)}: <b>${esc(ctx.nameOf(x.sku))}</b> ${x.recommended ? `<span class="re-badge">추천 제품 · 바꿀 수 있어요</span>` : ""}</li>` : "");
+    const base = p.modules.filter((m) => m.tier === "base").sort((x, y) => x.s0 - y.s0).map((m) => `${ROLE_KO[m.role] || m.role} ${n0(m.w)}`).join(" · ");
+    const cut = f.countertops.flatMap((c) => c.cutouts).filter((c) => c.state !== "ok").length;
+    const joints = f.countertops.reduce((s, c) => s + c.joints.length, 0);
+    return `<div class="re-auto" role="region" aria-label="자동 채우기 미리보기"><h3>자동 채우기 미리보기 <small>아직 저장 안 됨</small></h3>
+      <ul class="re-auto-list">${(apps.fridges || []).map((x) => app(x, "냉장고")).join("")}${app(apps.dishwasher, "식기세척기")}${app(apps.cooktop, "인덕션")}</ul>
+      <p class="re-auto-row">하부 (mm): ${esc(base)}</p>
+      <p class="re-auto-row">연속 상판 ${f.countertops.length}개${joints ? ` (이음부 ${joints}곳)` : ""} · 걸레받이 ${f.plinths.length}구간 · 틈막이판 ${f.fillers.length}개 · 채움률 ${Math.round((p.fill_rate?.base || 0) * 100)}%</p>
+      <p class="re-auto-row">${p.ceiling.state === "ok" ? `천장 ${n0(p.ceiling.mm)} mm까지 마감` : "천장 높이를 확인하지 않아 가설계예요 (천장 마감은 확인한 뒤에)"}${cut ? ` · 상판 타공 ${cut}곳 확인 필요` : ""}</p>
+      ${p.issues.filter((i) => i.code !== "ceiling_unknown").length ? `<ul class="re-auto-issues">${p.issues.filter((i) => i.code !== "ceiling_unknown").map((i) => `<li class="lv-${esc(i.level)}">${esc(i.label)}</li>`).join("")}</ul>` : ""}
+      <div class="re-acts"><button class="primary small" id="reAutoOk" ${st.busy ? "disabled" : ""}>이대로 적용</button>
+        <button class="ghost small" id="reAutoFlip" ${st.busy ? "disabled" : ""}>키큰장을 ${p.tall_side === "l" ? "오른쪽" : "왼쪽"}으로</button>
+        <button class="ghost small" id="reAutoCancel">취소</button></div></div>`;
+  };
+  const asmHtml = () => {
+    const ar = asmRun();
+    if (!ar) return "";
+    if (st.swap) {
+      const ch = (st.swap.res.changed || []).map((k) => ar.cabinets.find((c) => c.module_id === k)).filter(Boolean);
+      return `<div class="re-auto" role="region" aria-label="가전 바꾸기 미리보기"><h3>가전 바꾸기 미리보기 <small>아직 저장 안 됨</small></h3>
+        <p class="re-auto-row">${esc(ctx.nameOf(st.swap.body.sku))}로 바꾸면 폭이 바뀌는 장: ${ch.length ? esc(Object.entries(ch.reduce((o, c) => { const k = ROLE_KO[c.type] || c.type; o[k] = (o[k] || 0) + 1; return o; }, {})).map(([k, n]) => (n > 1 ? `${k} ${n}개` : k)).join(", ")) : "없음"}</p>
+        <div class="re-acts"><button class="primary small" id="reSwapOk" ${st.busy ? "disabled" : ""}>적용</button><button class="ghost small" id="reAutoCancel">취소</button></div></div>`;
+    }
+    const rows = ar.slots.map((s) => {
+      const cand = ctx.candidates(s.appliance) || [];
+      return `<li><span>${esc(SLOT_KO[s.appliance] || s.appliance)}</span>
+        <select data-swap="${esc(s.slot_id)}" aria-label="${esc(SLOT_KO[s.appliance] || "가전")} 바꾸기"><option value="">${s.sku ? esc(ctx.nameOf(s.sku)) : "모델 고르기"}</option>
+        ${cand.filter((q) => q.sku !== s.sku).map((q) => `<option value="${esc(q.sku)}">${esc(q.name)} · ${esc(q.sku)}${q.rule ? "" : " (공식 기준 없음)"}</option>`).join("")}</select></li>`;
+    }).join("");
+    return `<div class="re-asm"><h4>빌트인 조합 가전 <small>바꾸면 옆 장·상판을 다시 맞춰요</small></h4><ul>${rows}</ul></div>`;
+  };
+
   const FOLD_IC = (open) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${open ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"}"/></svg>`;
   const render = () => {
     const rep = st.rep;
@@ -501,7 +596,8 @@ export function openRunEditor(mount, ctx, start = {}) {
       ${rep ? reqHtml(rep) + ceilHtml(rep) : ""}
       <div class="re-body">
         <div class="re-main">
-          <div class="re-tools">${rep ? `<p class="re-usage">${usageText(rep)}</p>` : ""}<button class="${empty ? "primary" : "ghost"} small" id="reAddBtn" aria-expanded="${st.adding}">+ 가구 추가</button></div>
+          ${st.auto ? autoHtml() : asmHtml()}
+          <div class="re-tools">${rep ? `<p class="re-usage">${usageText(rep)}</p>` : ""}${st.auto || st.swap ? "" : `<button class="${empty ? "primary" : "ghost"} small" id="reAuto" ${st.busy ? "disabled" : ""}>이 벽 자동 채우기</button>`}<button class="${empty ? "primary" : "ghost"} small" id="reAddBtn" aria-expanded="${st.adding}">+ 가구 추가</button></div>
           ${pendHtml()}
           <div class="re-el">${rep ? elevationSvg(rep, st, st.cabs, ctx.finishes, H(), ceil) : `<p class="re-wait">불러오는 중…</p>`}
             ${empty && !st.adding ? `<div class="re-empty"><p>빈 벽이에요. 넣을 장을 하나씩 골라요</p><button class="primary" id="reAddBig">+ 가구 추가</button></div>` : ""}</div>
@@ -541,6 +637,12 @@ export function openRunEditor(mount, ctx, start = {}) {
       render();
     });
     $("#reFirstClear")?.addEventListener("click", () => { st.firstPick = null; first = []; render(); });
+    $("#reAuto")?.addEventListener("click", () => autoPreview({}));
+    $("#reAutoOk")?.addEventListener("click", autoApply);
+    $("#reAutoFlip")?.addEventListener("click", () => { const b = st.auto.body; st.auto = null; autoPreview({ apps: b.apps, tall_side: b.tall_side === "l" ? "r" : "l" }); });
+    $("#reAutoCancel")?.addEventListener("click", autoCancel);
+    $("#reSwapOk")?.addEventListener("click", swapApply);
+    mount.querySelectorAll("[data-swap]").forEach((s) => s.addEventListener("change", (e) => { if (e.target.value) swapPreview(s.dataset.swap, e.target.value); }));
     $("#reFold")?.addEventListener("click", (e) => { e.stopPropagation(); st.folded = true; render(); ctx.resized?.(); });
     $("#reCancel")?.addEventListener("click", () => (st.dirty || st.pending ? (st.pending && !st.dirty ? (dropPending(false), close()) : (st.leaving = true, render())) : close()));
     $("#reLeaveSave")?.addEventListener("click", async () => { if (st.pending) dropPending(false); if (await save()) close(); });

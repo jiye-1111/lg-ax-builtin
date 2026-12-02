@@ -113,3 +113,14 @@ test("다른 장은 부재마다 걸림 대상이 되고, 손잡이는 따로 �
   assert.ok(obs.some((o) => /손잡이/.test(o.label)));
   assert.ok(obs.every((o) => o.poly.length === 4 && o.y1 > o.y0));
 });
+
+test("빌트인 설계안에 묶인 장: 상판·걸레받이는 장에서 빼고(연속 상판이 따로 그린다) 치수는 그대로", () => {
+  const cab = { ...dwCab({ kick_across: true }) };
+  const own = layout(cab);
+  assert.ok(own.parts.some((p) => p.role === "top") && own.parts.some((p) => p.role === "kick"));
+  const asm = layout({ ...cab, asm: { id: "asm1", counter: true, plinth: true } });
+  assert.ok(!asm.parts.some((p) => p.role === "top" || p.role === "kick"));
+  assert.deepEqual(asm.cavity, own.cavity); // 가전 자리는 그대로
+  const onlyTop = layout({ ...cab, asm: { id: "asm1", counter: true, plinth: false } });
+  assert.ok(onlyTop.parts.some((p) => p.role === "kick"));
+});

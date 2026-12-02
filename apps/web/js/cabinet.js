@@ -84,6 +84,9 @@ function shelves(cab, out, n, x0, x1, y0, y1, zb, zf) {
  *        · glass(유리판) · shelf(선반) · kick(걸레받이) · bowl(싱크볼) · faucet(수전) */
 export function layout(cab) {
   const res = layoutBody(cab);
+  // 빌트인 설계안에 묶인 장: 상판·걸레받이는 벽면 전체를 잇는 한 장으로 따로 그린다 (viewer.setAssembly). 장 치수는 그대로
+  if (cab.asm?.counter) res.parts = res.parts.filter((p) => p.role !== "top");
+  if (cab.asm?.plinth) res.parts = res.parts.filter((p) => p.role !== "kick");
   // 천장까지 마감: 몸체 위에 따로 붙는 마감판 (수납 아님). 높이는 서버가 확인된 천장으로 계산한 값
   const fill = cab.top_fill_mm || 0;
   if (fill > 0) {

@@ -957,6 +957,59 @@ def delete_run(pid: str, rid: str, s: Service = S):
     return s.delete_run(pid, rid)
 
 
+# ---------- 빌트인 설계안 (벽 자동 채움 · 가전 교체 재조정, docs/builtin-layout/PLAN.md) ----------
+class AsmAppIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    sku: Optional[str] = Field(None, max_length=40)
+    recommended: bool = False
+
+
+class AsmAppsIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    fridges: list[AsmAppIn] = Field(default_factory=list, max_length=3)
+    dishwasher: Optional[AsmAppIn] = None
+    cooktop: Optional[AsmAppIn] = None
+
+
+class AutofillIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    wall_id: str = Field(max_length=40)
+    tall_side: Optional[Literal["l", "r"]] = None
+    apps: Optional[AsmAppsIn] = None
+
+
+class SwapIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    run_id: str = Field(max_length=40)
+    slot_id: str = Field(max_length=60)
+    sku: str = Field(max_length=40)
+
+
+@app.get("/api/projects/{pid}/assembly")
+def get_assembly(pid: str, s: Service = S):
+    return {"assembly": s.get_assembly(pid)}
+
+
+@app.post("/api/projects/{pid}/assembly/autofill/preview")
+def preview_autofill(pid: str, body: AutofillIn, s: Service = S):
+    return s.assembly_autofill(pid, body.model_dump(), commit=False)
+
+
+@app.post("/api/projects/{pid}/assembly/autofill")
+def confirm_autofill(pid: str, body: AutofillIn, s: Service = S):
+    return s.assembly_autofill(pid, body.model_dump(), commit=True)
+
+
+@app.post("/api/projects/{pid}/assembly/swap/preview")
+def preview_swap(pid: str, body: SwapIn, s: Service = S):
+    return s.assembly_swap(pid, body.run_id, body.slot_id, body.sku, commit=False)
+
+
+@app.post("/api/projects/{pid}/assembly/swap")
+def confirm_swap(pid: str, body: SwapIn, s: Service = S):
+    return s.assembly_swap(pid, body.run_id, body.slot_id, body.sku, commit=True)
+
+
 @app.put("/api/projects/{pid}/walls/{wid}/hidden")
 def hide_wall(pid: str, wid: str, body: HiddenIn, s: Service = S):
     return s.set_wall_hidden(pid, wid, body.hidden)

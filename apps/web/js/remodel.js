@@ -895,6 +895,7 @@ export async function customer(pid) {
       // 모듈 하나를 놓거나 저장할 때마다: 저장된 장면을 원래 장면으로 삼는다 (취소해도 이미 놓은 것은 남는다)
       saved: (resp) => { realState = resp.scene_state; project.scene_state = resp.scene_state; document.dispatchEvent(new Event("lgb:changed")); },
       runs: () => (realState || project.scene_state).cab_runs || [],
+      assembly: () => (realState || project.scene_state).kitchen_assembly || null,
       confirmed: async (_resp, msg) => {
         if (realState) project.scene_state = realState;
         endRun();
@@ -3098,6 +3099,7 @@ export async function customer(pid) {
     svg.insertAdjacentHTML("beforeend", `<g id="stopDots"></g><defs><radialGradient id="camFade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1"><stop offset="0" stop-color="#a50034" stop-opacity=".5"/><stop offset=".55" stop-color="#a50034" stop-opacity=".2"/><stop offset="1" stop-color="#a50034" stop-opacity="0"/></radialGradient></defs><polygon class="cam-mark" id="camMark" points="0,0 0,0 0,0" style="fill:url(#camFade);stroke:none"/><circle class="cam-dot" id="camDot" r="${pv.sw(5)}"/>`);
     drawStopDots();
     if (!drag3d) viewer.setPlacements(project.scene_state.placements, selPl);
+    viewer.setAssembly(project.scene_state.kitchen_assembly || null, project.scene_state.placements);
     viewer.setHoodCandidates(drag3d ? [] : hoodCands());
     syncBanner();
     syncDoors();

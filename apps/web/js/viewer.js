@@ -244,6 +244,9 @@ export function makeViewer(el, handlers = {}) {
   scene.add(overlay);
   const wifiLayer = makeWifiLayer(scene); // 와이파이: 연속 히트맵 + 등고선 + 탐침 (wifi/heat3d.js)
   const products = new THREE.Group();
+  // 빌트인 설계안의 연속 상판·걸레받이 (고르기 대상이 아니라 products와 따로 둔다)
+  const asmG = new THREE.Group();
+  let asmSig = "";
   /** 3D 상자 → 화면 자리 [x0,y0,x1,y1] (0~1, 위가 0). 카메라 뒤거나 너무 작으면 null */
   const screenBox = (bb) => {
     const v = new THREE.Vector3();
@@ -296,6 +299,7 @@ export function makeViewer(el, handlers = {}) {
     return out.slice(0, 120);
   };
   scene.add(products);
+  scene.add(asmG);
   const ghost = new THREE.Group();
   scene.add(ghost);
   const need = new THREE.Group(); // 고른 제품이 차지하는 공간 표시
@@ -1554,6 +1558,39 @@ export function makeViewer(el, handlers = {}) {
       const gone = products.children.filter((c) => !stay.has(c));
       if (gone.length) { const tmpG = new THREE.Group(); gone.forEach((c) => tmpG.add(c)); clear(tmpG); }
       next.forEach((g) => { if (g.parent !== products) products.add(g); });
+    },
+    /** 빌트인 설계안(kitchen_assembly)의 연속 상판·걸레받이를 그린다. 장마다 따로 있던 상판·걸레받이는 cabinet.js가 숨긴다.
+     *  마감 색은 그 구간 첫 장의 상판·몸통 마감을 따른다. asm이 없으면 지운다. */
+    setAssembly(asm, list = []) {
+      const runs = asm?.runs || [];
+      const byId = new Map(list.map((p) => [p.placement_id, p]));
+      const items = [];
+      for (const r of runs) {
+        const f = r.finishes || {};
+        const fin = (s0, s1) => {
+          const c = (r.cabinets || []).find((q) => q.tier === "base" && q.s0 >= s0 - 0.5 && q.s0 < s1 - 0.5 && byId.get(q.placement_id)?.cab);
+          return byId.get(c?.placement_id)?.cab?.finish || {};
+        };
+        for (const ct of f.countertops || []) if (ct.box) items.push({ kind: "counter", box: ct.box, finish: fin(ct.s0, ct.s1) });
+        for (const pl of f.plinths || []) if (pl.box) items.push({ kind: "filler", box: pl.box, finish: fin(pl.s0, pl.s1) });
+      }
+      const sig = JSON.stringify(items);
+      if (sig === asmSig) return;
+      asmSig = sig;
+      clear(asmG);
+      for (const it of items) {
+        const [w, h, d] = it.box.size_m;
+        const cab = { kind: it.kind, outer_mm: { w: w * 1000, h: h * 1000, d: d * 1000 }, parts: {},
+          finish: it.kind === "counter" ? { top: it.finish.top } : { body: it.finish.body } };
+        const m = buildCabinet(cab);
+        const g = new THREE.Group();
+        g.add(m);
+        g.position.set(it.box.center_xz[0], it.box.base_m || 0, it.box.center_xz[1]);
+        g.rotation.y = -((it.box.yaw_rad ?? Math.PI / 2) - Math.PI / 2);
+        g.userData = { asmFinish: it.kind };
+        asmG.add(g);
+      }
+      roomEnvDirty = true;
     },
     /** 고른 제품이 차지하는 공간(본체 + 문 여는 공간 + 이격)을 바닥에 점선으로. null이면 지운다. pts: 평면 좌표 [[x, y], …] */
     setNeed(pts, baseY = 0) {

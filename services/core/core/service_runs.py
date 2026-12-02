@@ -224,6 +224,7 @@ class RunMixin:
         self._auto_judge(room, p, fr, run, cfgs, cands)
         self._rejudge_all(room, p)
         notes += self._run_moved(p, apps, before)
+        self._asm_refresh(room, p)  # 빌트인 설계안의 세트면 연속 상판·걸레받이를 다시 맞춘다
         return self._run_report(room, p, run, wall, notes)
 
     # ---- 직접 조립: 빈 자리 제안 · 냉장고 위 수납장 · 냉장고만 옮기기 ----
@@ -591,6 +592,7 @@ class RunMixin:
                     for r in run["rows"][t]:
                         by[r["id"]]["cab"].pop("run", None)
                 runs.remove(run)
+        self._asm_refresh(room, p)
 
     def _run_detach(self, p: dict, x: dict) -> None:
         """3D에서 끌어 옮긴 장은 세트에서 뺀다 (다시 늘어놓을 때 제자리로 끌려가지 않게)."""
@@ -699,6 +701,7 @@ class RunMixin:
             raise self._invalid(f"없는 세트: {run_id}")
         self._drop_cabs(p, {r["id"] for t in TIERS for r in run["rows"][t]})
         self._runs(p).remove(run)
+        self._asm_refresh(room, p)
         self._rejudge_all(room, p)
         self._save_project(p)
         return self._rebuild(pid)
