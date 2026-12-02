@@ -155,7 +155,9 @@ class RunMixin:
         if not rid:
             # 미리보기 id: 한 사본에 여러 벽을 채워 볼 때(ㄱ·ㄷ자 후보) 겹치지 않게 뒤에 번호를 붙인다
             rid = self.db.next_id("run") if commit else _fresh("run_new", {r["run_id"] for r in runs})
+        ceil_before = (p["scene_state"].get("kitchen") or {}).get("ceiling_mm")
         self._kitchen_apply(p, spec.get("kitchen"))
+        ceil_changed = (p["scene_state"].get("kitchen") or {}).get("ceiling_mm") != ceil_before
         wall = self._wall_info(room, spec["wall_id"], p)
         fr = frame(wall)
         for mv in spec.get("moves") or []:  # 냉장고만 옮긴다. 장·위 수납장은 따라가지 않는다
@@ -225,6 +227,8 @@ class RunMixin:
         self._auto_judge(room, p, fr, run, cfgs, cands)
         self._rejudge_all(room, p)
         notes += self._run_moved(p, apps, before)
+        if ceil_changed:
+            self._asm_fit_ceiling(room, p)  # 천장 높이를 확인했으면 설계안 상부장을 천장 쪽으로 키운다 (위는 마감판)
         self._asm_refresh(room, p)  # 빌트인 설계안의 세트면 연속 상판·걸레받이를 다시 맞춘다
         return self._run_report(room, p, run, wall, notes)
 

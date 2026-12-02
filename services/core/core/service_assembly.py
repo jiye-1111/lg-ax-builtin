@@ -141,6 +141,8 @@ class AssemblyMixin:
                 row["parts"] = parts
             if m["role"] in ("storage", "prep", "upper"):  # 가변 모듈: 폭(상부는 높이까지)은 계산한 값
                 row["outer_mm"] = {"w": m["w"], **({"h": m["h"]} if m["tier"] == "wall" else {})}
+            if m.get("align_d"):  # 키큰장 블록 앞면 맞추기 (냉장고장 깊이로)
+                row["outer_mm"] = {**row.get("outer_mm", {}), "d": m["d"]}
             if m.get("base_mm") is not None and m["tier"] == "wall":
                 row["base_mm"] = m["base_mm"]
             if m.get("sku"):

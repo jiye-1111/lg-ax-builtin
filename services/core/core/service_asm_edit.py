@@ -156,6 +156,8 @@ class AsmEditMixin:
                 if r.get("_preset"):
                     row["preset"] = r["_preset"]
                     row["outer_mm"] = {"w": widths.get(r["id"], cfgs[r["id"]]["outer_mm"]["w"])}
+                    if (KINDS[cfgs[r["id"]]["kind"]].get("band") or "base") == "tall":  # 키큰장끼리 바꾸면 앞면(깊이)은 그대로
+                        row["outer_mm"]["d"] = cfgs[r["id"]]["outer_mm"]["d"]
                 spec_rows[t].append(row)
         rep = self._run_apply(room, p, {"run_id": run["run_id"], "wall_id": run["wall_id"], "absolute": True, "rows": spec_rows}, True)
         bad = [i["label"] for i in rep["issues"] if i["level"] == "no"]
@@ -193,6 +195,34 @@ class AsmEditMixin:
         out = self._rebuild(pid)
         out["assembly_result"] = {"ok": True, "notes": notes}
         return out
+
+    # ---- 천장 높이 확인 뒤 ----
+    def _asm_fit_ceiling(self, room, p: dict) -> None:
+        """천장 높이를 확인하면: 설계안 상부장(가변)을 min(최대 높이, 천장 − 밑면)으로 키우고, 남는 곳은 천장 마감판(_fills)이 채운다."""
+        asm = self._asm(p)
+        if not asm:
+            return
+        ceil = (p["scene_state"].get("kitchen") or {}).get("ceiling_mm")
+        if not ceil:
+            return
+        by = {x["placement_id"]: x for x in p["scene_state"]["placements"]}
+        for ar in asm["runs"]:
+            for cb in ar["cabinets"]:
+                x = by.get(cb.get("placement_id"))
+                if not x or cb.get("type") != "upper" or cb.get("locked") or not x.get("cab"):
+                    continue
+                base = x["cab"].get("base_mm") or rule("upper_base_mm")
+                h = min(rule("upper_h_max"), ceil - base)
+                if h < rule("storage_min_w") or abs(h - x["cab"]["outer_mm"]["h"]) < 0.5:
+                    continue
+                cur = {**x["cab"], "outer_mm": {**x["cab"]["outer_mm"], "h": h}}
+                cfg = self._cab_cfg(cur)
+                for k in ("run", "asm", "preset", "dims_by"):
+                    if k in x["cab"]:
+                        cfg[k] = x["cab"][k]
+                x["cab"] = cfg
+                x["size_m"] = [cfg["outer_mm"][a] / 1000 for a in "whd"]
+        self._runs_sync(room, p)
 
     # ---- 전체 색 ----
     def assembly_finish(self, pid: str, finish: dict) -> dict:

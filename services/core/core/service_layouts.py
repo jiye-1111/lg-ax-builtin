@@ -284,7 +284,9 @@ class LayoutMixin:
             checks = sorted({i["label"] for r in res["reports"] for i in r["issues"] if i["level"] == "check"}
                             | {f"{f['label']}: {f['summary']}" for r in res["reports"] for f in r["fit"] if f["verdict"] in ("unknown", "conditional")})
             out.append({"id": c["id"], "type": c["type"], "type_ko": c["type_ko"], "layout": c["layout"], "layout_ko": LAYOUT_KO[c["layout"]],
-                        "spec": c["spec"], "score": c["score"], "checks": checks, "apps": apps, "island": c["island"],
+                        "spec": c["spec"], "score": c["score"], "checks": checks, "island": c["island"],
+                        # 뺀 가전은 목록·금액에서도 뺀다 (카드에 없는 가전 값을 더하지 않게)
+                        "apps": {**apps, **{k: None for k in c["spec"].get("dropped", [])}},
                         "notes": (["벽이 짧아 식기세척기 자리는 뺐어요"] if c["spec"].get("dropped") else [])
                         + (["냉장고 옆에 키큰 팬트리를 더했어요"] if c["spec"].get("pantry") else []),
                         "walls": [{"wall_id": wid, "roles": w["roles"], "fill_rate": pl["fill_rate"],
