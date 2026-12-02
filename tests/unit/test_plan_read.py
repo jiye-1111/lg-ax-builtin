@@ -239,3 +239,19 @@ def test_other_ways_of_asking_about_size_also_get_a_go_ahead(monkeypatch, reason
     asks = PlanRead(readable=False, scale_from="none", reason=reason)
     c = TwoAnswers(asks, box().model_copy(update={"scale_from": "door_width"}))
     assert read_plan(b"x", "image/png", client=c, provider="openai").readable and len(c.calls) == 2
+
+
+def test_giving_up_because_the_plan_is_complicated_gets_one_more_try(monkeypatch):
+    # 서버에서 실제 도면을 low로 읽었을 때 "벽이 복잡하고 시작점이 명확하지 않아 좌표화하기 어렵다"며 손을 놓았다
+    monkeypatch.delenv("PLAN_AI_TILES", raising=False)
+    gave_up = PlanRead(readable=False, scale_from="dimensions",
+                       reason="도면의 내부 벽과 문·창의 분할이 매우 복잡하고 일부 벽의 중심선 위치가 명확하지 않아 좌표화하기 어렵습니다.")
+    c = TwoAnswers(gave_up, box())
+    assert read_plan(b"x", "image/png", client=c, provider="openai").readable and len(c.calls) == 2
+    assert "대략" in c.calls[1]["messages"][1]["content"][-1]["text"]
+
+
+def test_complicated_plans_are_not_a_reason_to_stop():
+    from core.plan_read import SYSTEM
+
+    assert "복잡" in SYSTEM and "readable=false로 하지 않는다" in SYSTEM

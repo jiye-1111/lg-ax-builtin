@@ -204,3 +204,40 @@ def test_assigned_technician_can_save_customer_home(client):
     assert c.post(f"/api/projects/{p['project_id']}/saves", json={"kind": "manual"},
                   headers=bearer(t["token"])).status_code == 201
     assert [x["project_id"] for x in c.get("/api/me/projects", headers=bearer(t["token"])).json()] == [p["project_id"]]
+
+
+def test_save_overwrites_open_save_and_save_as_makes_new(client):
+    c = client
+    a, b = signup(c, "a@example.com"), signup(c, "b@example.com")
+    h = bearer(a["token"])
+    pid = upload(c, h)["project_id"]
+
+    c.post(f"/api/projects/{pid}/materials", json={"target": "wall", "hex_color": "#EEEEEE"})
+    first = c.post(f"/api/projects/{pid}/saves", json={"kind": "manual", "label": "화이트 주방"}, headers=h).json()
+
+    # 저장: 같은 저장본에 덮어쓴다. 이름은 그대로, 개수도 그대로
+    c.post(f"/api/projects/{pid}/materials", json={"target": "wall", "hex_color": "#333333"})
+    r = c.post(f"/api/projects/{pid}/saves", json={"kind": "manual", "save_id": first["save_id"]}, headers=h)
+    assert r.status_code == 201, r.text
+    over = r.json()
+    assert over["save_id"] == first["save_id"] and over["label"] == "화이트 주방"
+    assert over["project_version"] > first["project_version"]
+    manual = [x for x in c.get(f"/api/projects/{pid}/saves", headers=h).json() if x["kind"] == "manual"]
+    assert len(manual) == 1
+
+    # 덮어쓴 상태로 되돌려진다
+    c.post(f"/api/projects/{pid}/materials", json={"target": "wall", "hex_color": "#AA0000"})
+    c.post(f"/api/projects/{pid}/saves/{first['save_id']}/restore", headers=h)
+    assert c.get(f"/api/projects/{pid}").json()["scene_state"]["materials"]["wall"].upper() == "#333333"
+
+    # 다른 이름으로 저장: 새 저장본
+    new = c.post(f"/api/projects/{pid}/saves", json={"kind": "manual", "label": "다크 주방"}, headers=h).json()
+    assert new["save_id"] != first["save_id"]
+    assert len([x for x in c.get(f"/api/projects/{pid}/saves", headers=h).json() if x["kind"] == "manual"]) == 2
+
+    # 없는 저장본·자동 저장 칸·남의 집에는 덮어쓰지 못한다
+    assert c.post(f"/api/projects/{pid}/saves", json={"kind": "manual", "save_id": "s_nope"}, headers=h).status_code == 404
+    auto = c.post(f"/api/projects/{pid}/saves", json={"kind": "auto"}, headers=h).json()
+    assert c.post(f"/api/projects/{pid}/saves", json={"kind": "manual", "save_id": auto["save_id"]}, headers=h).status_code == 422
+    assert c.post(f"/api/projects/{pid}/saves", json={"kind": "manual", "save_id": first["save_id"]},
+                  headers=bearer(b["token"])).status_code == 403

@@ -182,6 +182,7 @@ class SaveIn(BaseModel):
     model_config = {"extra": "forbid"}
     kind: str = Field("manual", pattern=r"^(manual|auto)$")
     label: Optional[str] = Field(None, max_length=60)
+    save_id: Optional[str] = Field(None, min_length=1, max_length=120, pattern=r"^[\w.\-]+$")  # 있으면 그 저장본에 덮어쓰기
 
 
 @app.post("/api/auth/signup", status_code=201)
@@ -247,7 +248,7 @@ def list_saves(pid: str, u: dict = ME, s: Service = S):
 
 @app.post("/api/projects/{pid}/saves", status_code=201)
 def save_project(pid: str, body: SaveIn, u: dict = ME, s: Service = S):
-    return s.save_snapshot(pid, u, body.kind, body.label)
+    return s.save_snapshot(pid, u, body.kind, body.label, body.save_id)
 
 
 @app.post("/api/projects/{pid}/saves/{sid}/restore")

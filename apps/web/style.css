@@ -589,6 +589,14 @@ button.ghost kbd { background: var(--drafting); }
 .saves-list li { display: flex; align-items: center; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
 .saves-list li > div { display: grid; gap: 2px; min-width: 0; }
 .saves-list .muted { font-size: var(--t-xs); }
+.badge.open { color: var(--lg); background: #fbeef2; }
+.saves-list li.undo { color: var(--graphite); font-size: var(--t-sm); background: var(--warm-grey); border-radius: 12px; padding: 10px 12px; border-bottom-color: transparent; }
+.saves-list li.undo [data-undo] { color: var(--lg); border-color: var(--lg); }
+dialog.save-as { width: min(440px, calc(100vw - 32px)); }
+dialog.save-as .row { margin-top: 16px; flex-wrap: nowrap; gap: 8px; }
+dialog.save-as input { flex: 1; min-width: 0; }
+.save-state .save-name { color: var(--ink); font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.save-state .save-name::after { content: "·"; margin-left: 6px; color: var(--graphite); font-weight: 400; }
 
 /* ---------- 내 집 · 기사 관리 ---------- */
 .page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 18px; }

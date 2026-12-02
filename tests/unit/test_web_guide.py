@@ -24,7 +24,17 @@ def test_no_step_indicator_and_familiar_file_buttons():
     # '로그인 필요' 표시는 없고, 로그인 없이 저장·불러오기를 누르면 그때 안내한다
     assert "로그인 필요" not in account and "로그인 필요" not in REMODEL
     assert "저장하려면 로그인해 주세요." in account and "불러오려면 로그인해 주세요." in account
-    assert "return { save: () => manual(), open: history };" in account
+    assert "return { save, saveAs, open: history };" in account
+
+
+def test_save_overwrites_and_save_as_is_separate():
+    """지예: 저장은 기존 것에 덮어쓰고, 다른 이름으로 저장은 새로. '정말 ~' 같은 확인 문구는 빼기."""
+    head = REMODEL.split('<header class="studio-head">', 1)[1].split("</header>", 1)[0]
+    assert 'id="saveAsBtn"' in head and "다른 이름으로 저장" in head
+    assert head.index('id="saveAsBtn"') < head.index('id="saveBtn"')
+    account = (WEB / "js" / "account.js").read_text(encoding="utf-8")
+    assert "save_id: opened.save_id" in account  # 저장 = 열어 둔 저장본에 덮어쓰기
+    assert "정말" not in account and "한 번 더 누르면" not in account
 
 
 def test_live_panels_ask_for_as_little_as_possible():
