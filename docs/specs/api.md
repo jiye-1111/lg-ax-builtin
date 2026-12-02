@@ -95,9 +95,9 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | POST | `/api/projects/{pid}/floorplan` | multipart `file` (PNG·JPG·WEBP·PDF). 스캔한 집이면 도면을 읽어 스캔한 곳을 찾고(`floorplan.place`) 겹친 벽 길이를 맞춘다(`floorplan.applied`) → 201 프로젝트 |
-| GET | `/api/projects/{pid}/floorplan/place` | '도면에 맞추기' 화면용: `scan`(스캔 벽), `plan.walls`·`plan.openings`(도면 집 m), `image`(도면 m → 그림 px: `px = o + x·px_per_m`), `place`, `scale_from`, `applied`. 스캔한 집에 도면이 없으면 404 |
-| PUT | `/api/projects/{pid}/floorplan/place` | `{rot_deg, scale, tx, ty}` 사람이 놓은 자리, 또는 `{auto: true}` 코드가 다시 찾기 → 그 자리로 벽 길이를 다시 맞춘 프로젝트 |
-| DELETE | `/api/projects/{pid}/floorplan` | 도면 삭제 |
+| GET | `/api/projects/{pid}/floorplan/place` | '도면에 맞추기' 화면용: `scan`·`scan_openings`(맞추기 전 스캔 벽·문·창), `plan.walls`·`plan.openings`(도면 집 m, 문·창은 `{type, a, b}` 선분), `image`(도면 m → 그림 px: `px = o + x·px_per_m`), `place`, `scale_from`, `applied`. 스캔한 집에 도면이 없으면 404 |
+| PUT | `/api/projects/{pid}/floorplan/place` | `{rot_deg, scale, tx, ty}` 사람이 놓은 자리, 또는 `{auto: true}` 코드가 다시 찾기 → 그 자리로 벽 길이·벽선·문·창을 다시 맞춘 프로젝트 (`floorplan.applied`에 바꾼 벽·문·창·새로 단 문·창 수) |
+| DELETE | `/api/projects/{pid}/floorplan` | 도면 삭제. 도면으로 맞춘 벽·문·창은 스캔 그대로 돌아간다 |
 | GET | `/api/projects/{pid}/files/floorplan` | 도면 파일 |
 
 실측 `PUT /api/projects/{pid}/walls/{wid}/measured`의 `by`는 `technician` 또는 `customer`. 고객도 직접 넣을 수 있다.

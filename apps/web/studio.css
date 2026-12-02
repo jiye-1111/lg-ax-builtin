@@ -1652,3 +1652,6 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 @media (max-width: 640px) { .pf-keys { display: none; } .pf-stage { margin: 8px; } .pf-foot #pfSave { order: 9; flex: 1 0 100%; } }
 .fp-fit { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 #planFitBtn[hidden] { display: none; }
+.pf-gap { stroke: #fff; stroke-width: .24; }
+.pf-op { stroke: #3a3733; stroke-opacity: .55; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.pf-scan line.pf-sop { stroke: #fff; stroke-width: 2px; stroke-dasharray: 3 3; }

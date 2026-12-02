@@ -355,8 +355,6 @@ export function floorplanBox(el, pid, project, onChange) {
     el.innerHTML = READING_HTML;
     const done = await uploadFloorplan(pid, input.files[0]).finally(() => readingPlan.delete(pid)).catch((e) => { onChange(); throw e; });
     toast(planResult(done.floorplan), !!done.floorplan?.note); onChange();
-    // 스캔한 곳을 도면에서 못 찾았으면 바로 겹쳐 놓는 화면을 연다
-    if (done.floorplan?.place && !done.floorplan.place.found) openPlanFit(pid, () => onChange());
   } });
   const fit = el.querySelector("#fpFit");
   if (fit) fit.onclick = guard(() => openPlanFit(pid, () => onChange()));

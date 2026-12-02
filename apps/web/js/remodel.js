@@ -3676,9 +3676,9 @@ export async function customer(pid) {
     checkAddons();
     floorplanBox(document.getElementById("fpBox"), pid, project, () => refresh(true));
     document.getElementById("planFitBtn").hidden = !project.floorplan?.place;
-    // 스캔한 곳을 도면에서 못 찾은 집: 처음 한 번은 겹쳐 놓는 화면을 바로 연다
+    // 도면을 처음 붙인 집: 스캔 평면을 도면 위에 놓는 화면을 한 번 바로 연다 (찾은 자리 확인, 못 찾았으면 직접 놓기)
     const fpAt = project.floorplan?.uploaded_at;
-    if (project.floorplan?.place && !project.floorplan.place.found && fpAt && uiState(pid).planFitAsked !== fpAt) {
+    if (project.floorplan?.place && fpAt && uiState(pid).planFitAsked !== fpAt) {
       saveUiState(pid, { planFitAsked: fpAt });
       guard(() => openPlanFit(pid, () => refresh(true)))();
     }

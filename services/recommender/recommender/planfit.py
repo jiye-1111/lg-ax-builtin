@@ -163,3 +163,83 @@ def snap_shifts(scan_walls, plan_walls, rot_deg: float, scale: float, tx: float,
         if best is not None and abs(best) >= 0.001:
             out[w.wall_id] = round(best, 4)
     return out
+
+
+OPENING_SNAP_M = 0.3   # 도면 문·창(중심선 위)이 스캔 벽 면에서 이 안이면 그 벽의 문·창 (두꺼운 바깥벽 반 + 여유)
+OPENING_MATCH_M = 0.3  # 스캔 문·창과 도면 문·창이 겹치거나 사이가 이 안쪽이어야 같은 것
+SAME_KIND = {"door": "door", "window": "window", "opening": "door"}
+
+
+def _plan_opening_line(o, plan_walls, place):
+    """도면 문·창 → 스캔 좌표의 양 끝"""
+    w = next((q for q in plan_walls if q.wall_id == o.wall_id), None)
+    if w is None:
+        return None
+    L = math.dist(w.start, w.end)
+    if L < 1e-9:
+        return None
+    ux, uy = (w.end[0] - w.start[0]) / L, (w.end[1] - w.start[1]) / L
+    a = (w.start[0] + ux * o.offset_m, w.start[1] + uy * o.offset_m)
+    b = (a[0] + ux * o.width_m, a[1] + uy * o.width_m)
+    return _to_scan(a, *place), _to_scan(b, *place)
+
+
+def fit_openings(walls, openings, plan_walls, plan_openings, place, add_missing: bool = True):
+    """문·창을 도면에 맞춘다. place = (rot_deg, scale, tx, ty), walls = 스캔 벽(이미 도면 벽에 붙인 자리).
+
+    도면 문·창마다 나란하고 가까운(OPENING_SNAP_M) 스캔 벽을 찾는다. 그 벽에 같은 종류(문↔문, 창↔창)이고
+    자리가 겹치는 스캔 문·창이 있으면 도면 자리·폭으로 옮기고(높이·창턱은 도면에 없어 스캔 그대로),
+    없으면 add_missing일 때 도면 문·창을 새로 단다(id는 fp로 시작). 스캔 밖 벽의 도면 문·창은 쓰지 않는다.
+    돌려주는 것: (새 문·창 목록, 고친 id, 새로 단 id)
+    """
+    out = {o.opening_id: o for o in openings}
+    changed, added, used = [], [], set()
+    for po in plan_openings:
+        line = _plan_opening_line(po, plan_walls, place)
+        if line is None:
+            continue
+        (ax, ay), (bx, by) = line
+        cx, cy = (ax + bx) / 2, (ay + by) / 2
+        width = po.width_m  # 도면 치수 그대로 (m)
+        host, best = None, None
+        for w in walls:
+            L = math.dist(w.start, w.end)
+            if L < 0.2:
+                continue
+            ux, uy = _dir(w)
+            fx, fy = bx - ax, by - ay
+            fl = math.hypot(fx, fy) or 1.0
+            if abs(ux * fy / fl - uy * fx / fl) > SNAP_SIN:
+                continue
+            t = (cx - w.start[0]) * ux + (cy - w.start[1]) * uy
+            d = abs((cx - w.start[0]) * -uy + (cy - w.start[1]) * ux)
+            if d <= OPENING_SNAP_M and 0 <= t <= L and (best is None or d < best):
+                host, best = (w, t, L), d
+        if host is None:
+            continue
+        w, t, L = host
+        width = min(width, L)
+        offset = round(min(max(t - width / 2, 0.0), L - width), 4)
+        kind = SAME_KIND.get(po.type, po.type)
+        # 같은 벽, 같은 종류, 자리가 겹치는 스캔 문·창
+        match = None
+        for o in openings:
+            if o.opening_id in used or o.wall_id != w.wall_id or SAME_KIND.get(o.type, o.type) != kind:
+                continue
+            oc = o.offset_m + o.width_m / 2
+            gap = abs(oc - t) - (o.width_m + width) / 2
+            if gap <= OPENING_MATCH_M:  # 겹치거나 사이가 이만큼 안쪽
+                if match is None or abs(oc - t) < abs(match.offset_m + match.width_m / 2 - t):
+                    match = o
+        if match is not None:
+            used.add(match.opening_id)
+            new = match.model_copy(update={"offset_m": offset, "width_m": round(width, 4)})
+            if new != match:
+                out[match.opening_id] = new
+                changed.append(match.opening_id)
+        elif add_missing:
+            n = len(added) + 1
+            oid = f"fp{'d' if po.type == 'door' else 'win'}{n}"
+            out[oid] = po.model_copy(update={"opening_id": oid, "wall_id": w.wall_id, "offset_m": offset, "width_m": round(width, 4)})
+            added.append(oid)
+    return list(out.values()), changed, added
