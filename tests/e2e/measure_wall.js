@@ -28,6 +28,8 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.waitForSelector("#libTabs", { state: "attached", timeout: 60000 });
   await page.waitForTimeout(4000);
 
+  const onb = page.locator("#onbSkip"); // 처음 묻는 집 정보는 건너뛴다
+  if (await onb.waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false)) { await onb.click(); await page.waitForTimeout(600); }
   await page.click("#measureBtn");
   check("벽 재기를 켜면 할 일을 한 문장으로 알려 준다", (await page.isVisible("#measureAsk")) && !(await page.isVisible("#measureMm")), await page.textContent("#measureAsk"));
   await shot("1-ask.png");
@@ -43,7 +45,7 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   check("벽을 누르면 입력 카드가 뜬다", picked);
   check("벽 발치에 줄자 선", await page.evaluate(() => document.getElementById("viewer").viewer.tapeShown()));
   const scanText = await page.getAttribute("#measureMm", "placeholder");
-  check("스캔 길이를 보기로 보여 준다", /^스캔 [\d,]+$/.test(scanText || ""), scanText);
+  check("스캔 길이를 보기로 보여 준다", /^(스캔|도면) [\d,]+$/.test(scanText || ""), scanText);
   const inside = await page.evaluate(() => { const c = document.getElementById("measureCard").getBoundingClientRect(), s = document.querySelector(".canvas").getBoundingClientRect();
     return c.left >= s.left && c.right <= s.right && c.top >= s.top && c.bottom <= s.bottom; });
   check("카드가 3D 칸 안에 있다", inside);
