@@ -42,6 +42,7 @@ LABELS = {
     "entry_narrow": "방 문보다 제품이 커서 들여올 길 확인 필요",
     "clearance_unknown": "이격 정보 없음 (제품 치수만으로 판단)",
     "scan_based": "스캔값 기준",
+    "plan_only": "이 벽은 도면 값이라 실제 길이를 확인해야 해요",
     "front_blocked": "앞쪽 문 열림 공간 부족",
     "not_on_wall": "문은 벽이나 가벽에 달아 주세요",
     "no_window_wall": "창은 원래 창이 있던 벽에만 달 수 있어요",
@@ -144,6 +145,10 @@ def _wall_height(w: Wall) -> float:
 
 def _nearest_wall(room: Room, p: g.Pt) -> tuple[Wall, float]:
     return min(((w, g.point_segment_distance(p, tuple(w.start), tuple(w.end))) for w in room.walls), key=lambda t: t[1])
+
+
+PLAN_NEAR_M = 0.3    # 벽 면에서 이 안에 놓은 제품은 그 벽 길이에 기대는 것
+SEEN_SLACK_M = 0.05  # 스캔이 본 구간에서 이만큼 삐져나와도 본 것으로 친다
 
 
 # ---------- 제품 크기 ----------
@@ -489,6 +494,21 @@ def check_pose(room: Room, product: Product, pose: Pose, cfg: FitConfig | None =
         widest = max(doors, key=lambda op: op.width_m)
         if min(w_m, d_m) > widest.width_m + EPS:
             add("entry_narrow", Verdict.CONDITIONAL, widest.opening_id)
+
+    # 도면으로 만든 벽 가운데 스캔이 못 본 곳 앞이면 확인 필요 (지예, 2026-12-03)
+    for wall in room.walls:
+        if wall.seen_m is None:
+            continue
+        a, b = tuple(wall.start), tuple(wall.end)
+        if min(g.point_segment_distance(q, a, b) for q in F) > _thick(wall) / 2 + PLAN_NEAR_M:
+            continue
+        L = math.dist(a, b) or 1.0
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        ts = [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] for q in F]
+        s0, s1 = wall.seen_m
+        if s1 - s0 < 0.01 or min(ts) < s0 - SEEN_SLACK_M or max(ts) > s1 + SEEN_SLACK_M:
+            add("plan_only", Verdict.CONDITIONAL, wall.wall_id)
+            break
 
     if clear_unknown:
         add("clearance_unknown", Verdict.CONDITIONAL)

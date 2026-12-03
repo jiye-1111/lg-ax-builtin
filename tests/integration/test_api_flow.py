@@ -196,7 +196,8 @@ def test_unreadable_plan_says_why_and_makes_nothing(client):
     assert len(client.get("/api/projects").json()) == before
 
 
-def test_plan_with_scan_corrects_wall_lengths(client):
+def test_plan_with_scan_keeps_the_scanned_lengths(client):
+    # 스캔한 곳의 길이는 스캔을 믿는다 (지예, 2026-12-03): 도면이 3 cm 길어도 스캔 길이 그대로
     pid = _project(client)
     walls = client.get(f"/api/projects/{pid}/room").json()["walls"]
     long = max(walls, key=lambda w: w["scanned"]["length_m"])
@@ -204,9 +205,8 @@ def test_plan_with_scan_corrects_wall_lengths(client):
     _reader(client, _plan(w=target * 1000, d=target * 1000 + 900))
     r = client.post(f"/api/projects/{pid}/floorplan", files={"file": ("도면.png", PNG_1PX, "image/png")})
     assert r.status_code == 201, r.text
-    assert long["wall_id"] in r.json()["floorplan"]["applied"]["walls"]
-    after = {w["wall_id"]: w for w in client.get(f"/api/projects/{pid}/room").json()["walls"]}
-    assert after[long["wall_id"]]["measured"] == {**after[long["wall_id"]]["measured"], "length_m": target, "by": "floorplan"}
+    assert r.json()["floorplan"]["applied"]["walls"] == []
+    assert not any((w["measured"] or {}).get("by") == "floorplan" for w in client.get(f"/api/projects/{pid}/room").json()["walls"])
     # 도면을 빼면 보정도 되돌아간다
     client.delete(f"/api/projects/{pid}/floorplan")
     assert all(w["measured"] is None for w in client.get(f"/api/projects/{pid}/room").json()["walls"])

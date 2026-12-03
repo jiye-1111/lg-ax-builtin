@@ -263,6 +263,13 @@ def _check_wall(room: Room, zone: Zone, wall: Wall, p: Product, cfg: FitConfig) 
             verdict = Verdict.CONDITIONAL
     if any(d.source == "scanned" for d in dims.values()):
         notes.append("scan_based")
+    # 도면으로 만든 벽에서 스캔이 못 본 구간이면 확인 필요 (지예, 2026-12-03)
+    if wall.seen_m is not None and best is not None:
+        s0, s1 = wall.seen_m
+        if s1 - s0 < 0.01 or best[0] < s0 - 0.05 or min(best[1], best[0] + (req["width"] or 0) / 1000) > s1 + 0.05:
+            notes.append("plan_only")
+            if verdict == Verdict.FIT:
+                verdict = Verdict.CONDITIONAL
 
     placement = None
     if best is not None and req["width"] is not None:

@@ -53,7 +53,7 @@ const check = (name, ok, info = "") => { if (!ok) failed += 1; console.log(`${ok
   await page.waitForSelector("#planFitBtn:not([hidden])");
   check("도구 줄에 '도면 맞추기'가 생긴다", await page.isVisible("#planFitBtn"));
   const say = await page.textContent("#fpBox");
-  check("결과를 한 문장으로", /도면대로 집 전체 벽·문·창을 만들고 스캔한 가구를 맞춘 자리에 올렸어요/.test(say), say.trim().slice(0, 120));
+  check("결과를 한 문장으로", /도면대로 집 전체 벽·문·창을 만들고 스캔한 곳은 스캔 길이로 맞췄어요/.test(say), say.trim().slice(0, 120));
   await shot("1-uploaded.png");
 
   await page.click("#planFitBtn");

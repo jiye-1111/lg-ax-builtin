@@ -24,6 +24,12 @@ MARGIN_M = 1.5
 COARSE_STEP_M, FINE_STEP_M = 0.25, 0.05
 NEAR_M = 0.05          # 도면 면에서 이 안이면 '올라간' 점
 FOUND_SHARE = 0.8      # 스캔 벽 길이의 이만큼 넘게 도면 면 위에 올라가야 찾은 것
+STRETCH_COST = 3.0     # 위에서: 배율이 1에서 1% 멀어질 때마다 올라간 몫 3%를 덜 친다
+INSIDE_COST = 1.0      # 스캔 방 안을 지나는 도면 면 길이(스캔 둘레 대비)만큼 덜 친다
+INNER_CLEAR_M = 0.15   # 스캔 벽에서 이만큼 떨어져야 '방 안을 지나는' 면
+FACE_STEP_M = 0.1
+EXT_BONUS = 0.02       # 바깥벽 면에 올라간 몫에 주는 작은 가산점 (비슷할 때만 갈린다)
+PARTIAL_SHARE = 0.65   # 벽 일부가 도면과 다를 때: 다듬지 않고 이만큼 넘게 그대로 올라가면 찾은 것 (다른 벽은 plandiff가 알린다)
 FIXED_SCALES = np.array([1.0])                # 치수가 적힌 도면: 축척이 맞으니 1에서 시작해
 FIXED_RANGE = (0.97, 1.03)                     # 다듬을 때 스캔 오차(1~1.5%) 넉넉히 이만큼만 움직인다
 SCALE_COST_M = 0.5                             # 배율이 1에서 1% 멀어질 때마다 5 mm 덜 맞는 것으로 친다 (얇은 벽 건너편 면에 늘여 붙는 것 막기)
@@ -145,6 +151,93 @@ def _rot(deg: float) -> np.ndarray:
     return np.array([[c, -s], [s, c]])
 
 
+def _face_points(segs: np.ndarray) -> np.ndarray:
+    """도면 면 위에 FACE_STEP_M 간격으로 찍은 점"""
+    pts = []
+    for a, b in segs:
+        n = max(1, int(np.hypot(*(b - a)) / FACE_STEP_M))
+        k = (np.arange(n) + 0.5) / n
+        pts.append(a + k[:, None] * (b - a))
+    return np.concatenate(pts) if pts else np.zeros((0, 2))
+
+
+def _scan_outline(scan_walls):
+    from .outline import floor_outline
+    o = floor_outline(scan_walls)
+    return None if not o or len(o) < 3 else np.array(o, float)
+
+
+def _in_poly(p: np.ndarray, poly: np.ndarray) -> np.ndarray:
+    x, y = p[:, 0], p[:, 1]
+    hit = np.zeros(len(p), bool)
+    for i in range(len(poly)):
+        (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % len(poly)]
+        if y1 == y2:
+            continue
+        cross = ((y1 > y) != (y2 > y)) & (x < x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+        hit ^= cross
+    return hit
+
+
+def _perimeter(segs: np.ndarray) -> float:
+    return float(np.hypot(*(segs[:, 1] - segs[:, 0]).T).sum())
+
+
+def _face_meets(segs: np.ndarray) -> np.ndarray:
+    """도면 면끼리 만나는 점 (방 안쪽 모서리). 면은 벽 끝에서 끝까지라 면 끝만으로는 안쪽 모서리가 안 나온다"""
+    out = [np.zeros((0, 2))]
+    A, B = segs[:, 0], segs[:, 1]
+    d = B - A
+    L = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)
+    for i in range(len(segs)):
+        den = d[i, 0] * d[:, 1] - d[i, 1] * d[:, 0]
+        ok = np.abs(den) > 0.05 * L[i] * L
+        w = A - A[i]
+        ti = np.where(ok, (w[:, 0] * d[:, 1] - w[:, 1] * d[:, 0]) / np.where(ok, den, 1), np.nan)
+        tj = np.where(ok, (w[:, 0] * d[i, 1] - w[:, 1] * d[i, 0]) / np.where(ok, den, 1), np.nan)
+        slack_i, slack_j = 0.2 / L[i], 0.2 / L
+        hit = ok & (ti >= -slack_i) & (ti <= 1 + slack_i) & (tj >= -slack_j) & (tj <= 1 + slack_j)
+        out.append(A[i] + ti[hit, None] * d[i])
+    return np.concatenate(out)
+
+
+def _icp_trim(pts: np.ndarray, dirs: np.ndarray, segs: np.ndarray, M: np.ndarray, t: np.ndarray):
+    """축척은 그대로 두고, 도면 면에서 NEAR_M 안쪽에 있는 점만으로 옮기기·돌리기를 다듬는다 (크게 다른 벽은 빼고)"""
+    k = math.hypot(M[0, 0], M[1, 0])
+    A0, B0 = segs[:, 0], segs[:, 1]
+    ab = B0 - A0
+    ll = np.maximum((ab ** 2).sum(1), 1e-12)
+    seg_deg = np.degrees(np.arctan2(ab[:, 1], ab[:, 0]))
+    for _ in range(ICP_ROUNDS):
+        q = pts @ M.T + t
+        rot = math.degrees(math.atan2(M[1, 0], M[0, 0]))
+        diff = np.abs(((dirs + rot)[:, None] - seg_deg[None, :] + 90) % 180 - 90)
+        tt = np.clip(((q[:, None] - A0) * ab).sum(2) / ll, 0, 1)
+        dist = np.sqrt(((q[:, None] - (A0 + tt[..., None] * ab)) ** 2).sum(2))
+        dist[diff > PARALLEL_DEG] = np.inf
+        j = dist.argmin(1)
+        near = dist[np.arange(len(q)), j] < NEAR_M * 1.5
+        if near.sum() < 6:
+            break
+        d = ab[j[near]]
+        n = np.stack([-d[:, 1], d[:, 0]], 1) / np.sqrt(ll[j[near]])[:, None]
+        c = (n * A0[j[near]]).sum(1) - (n * (q[near])).sum(1)  # 남은 거리
+        # 작은 돌림 θ와 옮김 (dx, dy): n·(θ·perp(q − m) + d) = c
+        m = q[near].mean(0)
+        r = q[near] - m
+        rows = np.stack([n[:, 0] * -r[:, 1] + n[:, 1] * r[:, 0], n[:, 0], n[:, 1]], 1)
+        sol, _, rank, _ = np.linalg.lstsq(rows, c, rcond=None)
+        if rank < 3:
+            break
+        th, dx, dy = sol
+        R = _rot(math.degrees(th))
+        M = R @ M
+        t = R @ (t - m) + m + np.array([dx, dy])
+        if abs(th) + abs(dx) + abs(dy) < 1e-6:
+            break
+    return k / math.hypot(M[0, 0], M[1, 0]) * M, t
+
+
 def _icp(pts: np.ndarray, dirs: np.ndarray, segs: np.ndarray, M: np.ndarray, t: np.ndarray, fixed_scale: bool):
     """점-선 거리 최소제곱으로 자리를 다듬는다. 닮음 변환 [a -b; b a]·p + t 는 a, b, tx, ty에 대해 선형이다.
     점은 자기 벽과 나란한 도면 면(PARALLEL_DEG 안)에만 붙인다."""
@@ -238,11 +331,12 @@ def place(scan_walls, plan_room, free_scale: bool, scan_openings=None) -> Place:
     (coarse, cdir), (fine, fdir) = _samples(scan, COARSE_STEP_M), _samples(scan, FINE_STEP_M)
     scan_segs = np.array([(w.start, w.end) for w in scan], float)
     corners = np.unique(np.round(scan_segs.reshape(-1, 2), 2), axis=0)
-    plan_corners = np.unique(np.round(segs.reshape(-1, 2), 2), axis=0)
+    plan_corners = np.unique(np.round(np.concatenate([segs.reshape(-1, 2), _face_meets(segs)]), 2), axis=0)
     base = main - _main_angle(scan_segs)
     scales = FREE_SCALES if free_scale else FIXED_SCALES
 
     cands = []  # (점수, 각도, 배율, t)
+    corner_fits = []  # (그대로 올라간 몫, 각도, 배율, t)
     for m in range(4):
         deg = base + 90 * m
         R = _rot(deg)
@@ -253,7 +347,11 @@ def place(scan_walls, plan_room, free_scale: bool, scan_openings=None) -> Place:
             ts = (plan_corners[None, :, :] - q[:, None, :]).reshape(-1, 2)
             ts = np.unique(np.round(ts / 0.05) * 0.05, axis=0)
             p = coarse @ M.T
-            score = np.concatenate([field(p[None] + ts[i:i + 512, None, :], g).mean(1) for i in range(0, len(ts), 512)])
+            dist = np.concatenate([field(p[None] + ts[i:i + 512, None, :], g) for i in range(0, len(ts), 512)])
+            score = dist.mean(1)
+            on = (dist < NEAR_M).mean(1)  # 그대로 올라간 몫: 벽 하나가 크게 다를 때 쓴다
+            for i in np.argsort(-on)[:KEEP]:
+                corner_fits.append((float(on[i]), deg, float(k), ts[i]))
             for i in np.argsort(score)[:KEEP]:
                 cands.append((float(score[i]), deg, float(k), ts[i]))
     cands.sort(key=lambda c: c[0])
@@ -290,11 +388,48 @@ def place(scan_walls, plan_room, free_scale: bool, scan_openings=None) -> Place:
                 if c < best[0]:
                     best = (c, M, tv)
     _, M, t = best
+    share = float((_score(field, fine, fdir, M, t) < NEAR_M).mean())
+    if share < FOUND_SHARE:
+        # 벽 하나가 도면과 크게 다르면(확장·리모델링) 다듬기가 그 벽까지 끌어당겨 다 어긋난다.
+        # 그때는 다듬기 전 모서리를 댄 자리를 포함해 가장 많은 벽이 그대로 올라가는 자리를 고른다 (지예, 2026-12-03)
+        corner_fits.sort(key=lambda c: -c[0])
+        # 치수가 적힌 도면은 늘여서 겨우 붙인 자리보다 축척 그대로 벽 몇 개가 딱 붙는 자리를 고른다
+        stretch = (lambda Mx: 0.0) if free_scale else (lambda Mx: STRETCH_COST * abs(math.hypot(Mx[0, 0], Mx[1, 0]) - 1))
+        # 스캔 방 한가운데를 도면 벽이 지나가는 자리는 덜 친다. 비슷하면 바깥벽(두꺼운 벽)에 붙은 자리를 고른다 (구조벽은 잘 안 바뀐다)
+        inner_pts = _face_points(segs)
+        outline = _scan_outline(scan)
+        thick = max((w.thickness_m or DEFAULT_THICK_M) for w in plan_room.walls)
+        ext_segs = faces([w for w in plan_room.walls if (w.thickness_m or DEFAULT_THICK_M) >= thick - 1e-6])
+        ext_field = _Field(ext_segs, main) if len(ext_segs) >= 2 else None
+
+        def extra(Mx, tx_):
+            v = 0.0
+            if outline is not None and len(inner_pts):
+                inv = np.linalg.inv(Mx)
+                q = (inner_pts - tx_) @ inv.T  # 도면 → 스캔 좌표
+                inside = _in_poly(q, outline) & (_seg_dist(q, scan_segs) > INNER_CLEAR_M)
+                v -= INSIDE_COST * float(inside.sum()) * FACE_STEP_M / max(_perimeter(scan_segs), 1e-6)
+            if ext_field is not None:
+                v += EXT_BONUS * float((_score(ext_field, fine, fdir, Mx, tx_) < NEAR_M).mean())
+            return v
+
+        gain = share - stretch(M) + extra(M, t)
+        pool = [(c[1], c[2], c[3]) for c in picked[:NUDGE_TOP]] + [(c[1], c[2], c[3]) for c in corner_fits[:REFINE]]
+        for deg, k0, t0 in pool:
+            M0 = k0 * _rot(deg)
+            M1, t1 = _icp_trim(fine, fdir, segs, M0, np.asarray(t0, float))
+            for Mx, tx_ in ((M0, np.asarray(t0, float)), (M1, t1)):
+                sh = float((_score(field, fine, fdir, Mx, tx_) < NEAR_M).mean())
+                gx = sh - stretch(Mx) + extra(Mx, tx_)
+                if gx > gain + 1e-9:
+                    gain, share, M, t = gx, sh, Mx, tx_
+        found = share >= PARTIAL_SHARE
+    else:
+        found = True
     k = math.hypot(M[0, 0], M[1, 0])
     rot = math.degrees(math.atan2(M[1, 0], M[0, 0])) % 360
-    share = float((_score(field, fine, fdir, M, t) < NEAR_M).mean())
     return Place(rot_deg=round(rot, 3), scale=round(k, 5), tx=round(float(t[0]), 4), ty=round(float(t[1]), 4),
-                 found=share >= FOUND_SHARE, fit=round(share, 3))
+                 found=found, fit=round(share, 3))
 
 
 def share_on_plan(scan_walls, plan_room, pl: Place) -> float:

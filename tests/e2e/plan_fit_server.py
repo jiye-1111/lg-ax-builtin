@@ -22,7 +22,7 @@ PX_PER_M, PAD = 60, 80
 
 def plan_read() -> PlanRead:
     f = lambda x, y: (round((10 - y) * 1000), round(x * 1000))
-    m = 5.28
+    m = float(os.getenv("PLAN_ROOM_W", "5.23")) + 0.05  # PLAN_ROOM_W=5.5: 도면이 스캔보다 30 cm 넓다 (plan_diff.js)
     lines = [((-0.1, -0.1), (m + 3.95, -0.1), True), ((m + 3.95, -0.1), (m + 3.95, 7.0), True),
              ((m + 3.95, 7.0), (-0.1, 7.0), True), ((-0.1, 7.0), (-0.1, -0.1), True),
              ((m, -0.1), (m, 7.0), False), ((-0.1, 3.7), (m, 3.7), False), ((m, 2.8), (m + 3.95, 2.8), False)]

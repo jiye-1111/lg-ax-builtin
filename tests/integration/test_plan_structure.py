@@ -92,3 +92,41 @@ def test_plan_without_dimensions_takes_its_size_from_the_scan(client):
     # 스캔 방(5.2 m)을 덮는 바깥벽 길이는 도면 그대로의 1.1배가 아니라 스캔 크기 (집 전체 9.3 m 남짓)
     longest = max(math.dist(w["start"], w["end"]) for w in after["walls"])
     assert longest == pytest.approx(9.33, abs=0.25)
+
+
+def test_plan_and_scan_almost_the_same_asks_nothing(client):
+    pid = _project(client)
+    _reader(client, _whole_plan())                # 도면 왼쪽 방 5.23, 스캔 5.2 → 3 cm
+    fp = client.post(f"/api/projects/{pid}/floorplan", files={"file": ("도면.png", PNG_1PX, "image/png")}).json()["floorplan"]
+    assert fp["diffs"] == []
+    walls = _room(client, pid)["walls"]
+    # 스캔한 방을 둘러싼 벽은 스캔이 봤고, 오른쪽 방 끝 벽은 도면에만 있다
+    assert any(w["seen_m"] == [0.0, 0.0] for w in walls)
+    assert sum(1 for w in walls if w["seen_m"] and w["seen_m"][1] - w["seen_m"][0] > 3) >= 3
+
+
+def test_big_difference_follows_the_scan_and_can_go_back_to_the_plan(client):
+    pid = _project(client)
+    _reader(client, _whole_plan(room_w=5.5))      # 도면은 왼쪽 방이 30 cm 더 넓다
+    fp = client.post(f"/api/projects/{pid}/floorplan", files={"file": ("도면.png", PNG_1PX, "image/png")}).json()["floorplan"]
+    assert fp["place"]["found"], fp
+    moved = [d for d in fp["diffs"] if d["kind"] == "moved"]
+    assert moved and all(d["pick"] == "scan" and not d["asked"] for d in moved)
+    d = moved[0]
+    scan_walls = _room(client, pid)["walls"]
+    # 도면대로 고르면 그 벽이 도면 자리로 돌아간다
+    r = client.put(f"/api/projects/{pid}/floorplan/choice", json={"key": d["key"], "pick": "plan"})
+    assert r.status_code == 200, r.text
+    after = r.json()["floorplan"]["diffs"]
+    assert next(x for x in after if x["key"] == d["key"])["pick"] == "plan"
+    assert next(x for x in after if x["key"] == d["key"])["asked"]
+    plan_walls = _room(client, pid)["walls"]
+    a = next(w for w in scan_walls if w["wall_id"] == d["wall_id"])
+    b = next(w for w in plan_walls if w["wall_id"] == d["wall_id"])
+    assert math.dist(a["start"], b["start"]) == pytest.approx(d["cm"] / 100, abs=0.02)
+    # 스캔대로 다시 고르면 처음 모습
+    client.put(f"/api/projects/{pid}/floorplan/choice", json={"key": d["key"], "pick": "scan"})
+    assert _room(client, pid)["walls"] == scan_walls
+    # 없는 벽·잘못된 값은 거절
+    assert client.put(f"/api/projects/{pid}/floorplan/choice", json={"key": "nope", "pick": "scan"}).status_code == 404
+    assert client.put(f"/api/projects/{pid}/floorplan/choice", json={"key": d["key"], "pick": "x"}).status_code == 422

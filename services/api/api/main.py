@@ -1544,6 +1544,18 @@ def put_floorplan_place(pid: str, body: PlanPlaceIn, s: Service = S):
     return s.set_floorplan_place(pid, body.rot_deg, body.scale, body.tx, body.ty, auto=body.auto)
 
 
+class PlanChoiceIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    key: str = Field(min_length=1, max_length=64)
+    pick: Literal["scan", "plan"]
+
+
+@app.put("/api/projects/{pid}/floorplan/choice")
+def put_floorplan_choice(pid: str, body: PlanChoiceIn, s: Service = S):
+    """도면과 다른 벽 하나를 스캔대로/도면대로"""
+    return s.set_floorplan_choice(pid, body.key, body.pick)
+
+
 @app.delete("/api/projects/{pid}/floorplan")
 def delete_floorplan(pid: str, s: Service = S):
     return s.clear_floorplan(pid)

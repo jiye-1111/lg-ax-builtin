@@ -222,3 +222,14 @@ def test_length_estimated_from_a_reference_wall_keeps_the_scan_margin():
     r = check_fit(make_room(measured=m), KITCHEN, product(), CFG)
     assert r.dims["width"].source == "scanned" and r.dims["width"].available_mm == 925
     assert r.dims["width"].verdict == Verdict.CONDITIONAL
+
+
+def test_plan_only_wall_needs_checking():
+    # 도면으로 만든 벽 가운데 스캔이 못 본 곳은 들어가도 '확인 필요' (지예, 2026-12-03)
+    r0 = make_room()
+    r0.walls[0] = r0.walls[0].model_copy(update={"seen_m": (0.0, 0.0)})
+    r = check_fit(r0, KITCHEN, product(), CFG)
+    assert r.verdict == Verdict.CONDITIONAL and "plan_only" in r.notes
+    r0.walls[0] = r0.walls[0].model_copy(update={"seen_m": (0.0, 4.0)})
+    r = check_fit(r0, KITCHEN, product(), CFG)
+    assert r.verdict == Verdict.FIT and "plan_only" not in r.notes

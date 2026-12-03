@@ -285,3 +285,30 @@ def test_removed_wall_is_not_an_obstacle():
     pose = Pose((2.0, 0.2), UP)
     assert "hits_wall" in codes(check_pose(room(), fridge(), pose, CFG))
     assert "hits_wall" not in codes(check_pose(room(), fridge(), pose, CFG, hidden=["w1"]))
+
+
+# ---------- 도면에만 있는 벽 (지예, 2026-12-03): 스캔이 못 본 벽 앞은 '확인 필요' ----------
+def seen_room(span):
+    r = room()
+    r.walls[0] = r.walls[0].model_copy(update={"seen_m": span})
+    return r
+
+
+def test_against_a_plan_only_wall_needs_checking():
+    r = check_pose(seen_room((0.0, 0.0)), free(), Pose((2.0, 0.45), UP), CFG)
+    assert "plan_only" in codes(r) and r.verdict == Verdict.CONDITIONAL
+    x = next(x for x in r.reasons if x["code"] == "plan_only")
+    assert x["ref"] == "w1" and x["label"] == "이 벽은 도면 값이라 실제 길이를 확인해야 해요"
+
+
+def test_against_the_scanned_part_of_a_wall_is_sure():
+    assert "plan_only" not in codes(check_pose(seen_room((1.0, 3.0)), free(), Pose((2.0, 0.45), UP), CFG))
+    assert "plan_only" not in codes(check_pose(room(), free(), Pose((2.0, 0.45), UP), CFG))  # 스캔만 한 집
+
+
+def test_sticking_out_of_the_scanned_part_needs_checking():
+    assert "plan_only" in codes(check_pose(seen_room((0.0, 2.2)), free(), Pose((2.0, 0.45), UP), CFG))
+
+
+def test_far_from_a_plan_only_wall_is_not_flagged():
+    assert "plan_only" not in codes(check_pose(seen_room((0.0, 0.0)), free(), Pose((2.0, 1.5), 0.0), CFG))

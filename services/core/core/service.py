@@ -705,15 +705,16 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         스캔 그대로의 집(plan/scan_room.json)에서 매번 다시 맞추므로 몇 번을 맞춰도 쌓이지 않는다.
         자리를 못 찾았거나 어림한 도면이면 3D는 스캔 그대로 두고, 못 찾았을 때만 길이가 비슷한 벽끼리 맞춘다.
         """
+        from recommender.plandiff import reconcile
         from recommender.planfit import plan_structure
-        from worker.plan_room import corrections
+        from worker.outline import floor_outline
         from worker.tidy import tidy_openings
 
         pid = p["project_id"]
         self._keep_base(pid)
         room = self._from_base(self._scan_base(pid), room)
         dims = fp.get("scale_from") == "dimensions"
-        changed, added = [], []
+        changed, added, diffs = [], [], []
         if pl.found:
             if dims and not (PLAN_SCALE_OK[0] <= pl.scale <= PLAN_SCALE_OK[1]):
                 raise Invalid("도면과 스캔 크기가 너무 달라요. 도면에 맞추기에서 크기를 다시 맞춰 주세요")
@@ -724,11 +725,14 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             heights = sorted(w.scanned.height_m for w in room.walls) or [2.4]
             walls, openings, added, changed, wall_map = plan_structure(
                 room.walls, room.openings, plan.walls, plan.openings, place, keep_size=dims, height_m=heights[len(heights) // 2])
+            # 도면과 스캔이 다를 때 (지예, 2026-12-03): 스캔한 곳은 스캔 길이로, 크게 다른 벽은 알린다
+            fixed_up = reconcile(room.walls, walls, openings, floor_outline(room.walls), fp.get("choices") or {})
+            walls, openings, diffs = fixed_up.walls, fixed_up.openings, fixed_up.diffs
             room = tidy_openings(room.model_copy(update={"walls": walls, "openings": openings}))
             self._remap_walls(p, wall_map)
             by = "plan"
-        else:
-            lengths, by = corrections(room, plan), "length"
+        else:  # 못 찾으면 3D는 스캔 그대로. 스캔한 곳의 길이는 스캔을 믿는다 (지예, 2026-12-03)
+            lengths, by = {}, "none"
         fixed = []
         for wall_id, length in lengths.items():
             w = room.wall(wall_id)
@@ -741,7 +745,9 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             fixed.append(wall_id)
         self._reestimate(room)
         self._save_room(pid, room)
-        p["floorplan"] = {**fp, "place": pl.as_dict(), "note": None,
+        asked = fp.get("choices") or {}
+        diffs = [{**d, "asked": d["key"] in asked} for d in diffs]
+        p["floorplan"] = {**fp, "place": pl.as_dict(), "note": None, "diffs": diffs,
                           "applied": {"walls": fixed, "openings": changed, "added": added, "by": by, "at": now()}}
         self._rejudge_all(self.get_room(pid), p)
         self._save_project(p)
@@ -826,6 +832,27 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
             pl = Place(round(rot_deg % 360, 3), round(scale, 5), round(tx, 4), round(ty, 4), found=True,
                        fit=share, auto=False)
         return self._apply_place(p, fp, room, plan, pl)
+
+    def set_floorplan_choice(self, pid: str, key: str, pick: str) -> dict:
+        """도면과 다른 벽 하나를 스캔대로/도면대로 고른다. 고른 벽은 다시 묻지 않는다."""
+        from worker.plan_place import Place
+
+        p = self.get_project(pid)
+        fp = p.get("floorplan")
+        if not fp or not fp.get("place") or not fp["place"].get("found"):
+            raise NotFound("도면에 맞춘 스캔이 없어요")
+        if pick not in ("scan", "plan"):
+            raise Invalid("스캔대로 또는 도면대로 중에 골라 주세요")
+        if key not in {d["key"] for d in fp.get("diffs") or []}:
+            raise NotFound("도면과 다른 벽을 찾지 못했어요. 새로 고침해 주세요")
+        before = (fp.get("choices") or {}).get(key, "scan")  # 안 고른 벽은 스캔대로 맞춰져 있다
+        fp["choices"] = {**(fp.get("choices") or {}), key: pick}
+        fp["diffs"] = [{**d, "pick": pick, "asked": True} if d["key"] == key else d for d in fp.get("diffs") or []]
+        if before == pick:  # 3D는 그대로, 고른 것만 적어 다시 묻지 않는다
+            self._save_project(p)
+            return self.get_project(pid)
+        pl = Place(**fp["place"])
+        return self._apply_place(p, fp, self._load_room(pid), self._plan_room(pid), pl)
 
     def _back_to_scan(self, pid: str, p: dict) -> bool:
         """도면에 맞춘 벽 자리·문·창·길이를 스캔 그대로 되돌린다. 맞춘 적이 없으면 False"""

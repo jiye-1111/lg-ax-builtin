@@ -1206,6 +1206,12 @@ export function makeViewer(el, handlers = {}) {
   tapeG.visible = false;
   scene.add(tapeG);
   const tapeMat = new THREE.MeshBasicMaterial({ color: "#1f1f1f", depthTest: false, transparent: true });
+  // 도면과 다른 벽: 3D 벽을 붉게, 빠진 벽은 바닥에 붉은 선
+  const flagG = new THREE.Group();
+  flagG.visible = false;
+  scene.add(flagG);
+  const flagMat = new THREE.MeshBasicMaterial({ color: "#A50034", depthTest: false, transparent: true, opacity: 0.85 });
+  let flagged = null, flagLast = [null, null];
   // 벽지 칠할 방: 바닥에 옅게 깔고 테두리를 긋는다 (가구에 가려도 보인다)
   const roomMark = new THREE.Group();
   roomMark.visible = false;
@@ -1522,12 +1528,14 @@ export function makeViewer(el, handlers = {}) {
           walls = walls.filter((w) => !w.userData.gone);
           walls.push(...made);
           roomEnvDirty = true; warmNeeded = true;
+          if (flagLast[0]) { flagged = null; api.flagWall(...flagLast); } // 벽을 다시 입혔으면 강조도 다시
         }));
         furnish(model, () => alive && model === mine, (id) => objectCats[id], (id) => objectColors[id], (id) => objectPartColors[id]);
         scene.add(model);
         new THREE.Box3().setFromObject(model).getCenter(center);
         if (!framed) { frame(keepCam); framed = true; }
         applySun();
+        if (flagLast[0]) { flagged = null; api.flagWall(...flagLast); }
       }, undefined, () => toast("3D 파일을 불러오지 못했습니다", true));
     },
     /** 놓은 제품을 다시 그린다. 끌고 있는 중이면 건너뛴다. */
@@ -2104,6 +2112,23 @@ export function makeViewer(el, handlers = {}) {
       tapeG.rotation.y = -Math.atan2(bz - az, bx - ax);
     },
     tapeShown: () => tapeG.visible,
+    /** 도면과 다른 벽 강조: id = 3D 벽 id(그 벽을 붉게), line = [[x, z], [x, z]](빠진 벽 자리를 바닥에 붉은 선으로). 둘 다 없으면 지운다 */
+    flagWall(id, line) {
+      flagLast = [id, line];
+      if (flagged) { wallGlow(flagged, 0); flagged = null; }
+      flagG.clear();
+      flagG.visible = !!line;
+      if (id) model?.traverse((o) => { if (!flagged && o.isMesh && o.userData?.kind === "wall" && o.name === id) flagged = o; });
+      if (flagged) wallGlow(flagged, 0.45);
+      if (!line) return;
+      const [[ax, az], [bx, bz]] = line, len = Math.hypot(bx - ax, bz - az);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.012, 0.08), flagMat);
+      m.renderOrder = 50;
+      m.raycast = () => {};
+      flagG.add(m);
+      flagG.position.set((ax + bx) / 2, 0.02, (az + bz) / 2);
+      flagG.rotation.y = -Math.atan2(bz - az, bx - ax);
+    },
     /** 방 테두리 표시. poly = [[x, z], ...] (평면 좌표), 없으면 지운다 */
     markRoom(poly) {
       roomMark.children.forEach((c) => c.geometry.dispose());

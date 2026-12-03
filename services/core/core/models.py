@@ -40,6 +40,8 @@ class Wall(_Strict):
     thickness_m: Optional[float] = None
     scanned: ScannedDims
     measured: Optional[MeasuredDims] = None
+    # 도면으로 만든 벽에서 스캔이 실제로 본 구간 (벽 start에서 m). None이면 벽 전체가 스캔 값, (0, 0)이면 도면에만 있는 벽
+    seen_m: Optional[Point2] = None
 
 
 class Opening(_Strict):

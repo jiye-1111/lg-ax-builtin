@@ -100,3 +100,19 @@ def test_doors_break_the_tie_of_a_plain_rectangle_room():
         scan = moved(truth, deg, (5, 5))
         pl = place(scan, plan, free_scale=False, scan_openings=scan_door)
         assert off(pl, scan, truth) < 0.03, deg
+
+
+@pytest.mark.parametrize("gap", [0.2, 0.3, 0.5])
+def test_finds_the_room_even_when_one_wall_differs_from_the_plan(gap):
+    # 도면과 스캔이 다를 때 (지예, 2026-12-03): 오른쪽 벽이 도면보다 gap만큼 안쪽이어도 자리는 찾는다.
+    # 다른 벽은 plandiff가 맞추고 알린다.
+    truth = room_a()
+    truth[1] = W("s1", (3.95 - gap, 0.1), (3.95 - gap, 5.9))
+    truth[0] = W("s0", (0.1, 0.1), (3.95 - gap, 0.1))
+    truth[2] = W("s2", (3.95 - gap, 5.9), (0.1, 5.9))
+    scan = moved(truth, 90, (7.3, -2.1))
+    pl = place(scan, plan_home(), free_scale=False)
+    assert pl.found and pl.fit < 0.8
+    good = [w for w in range(len(scan)) if w != 1]
+    assert off(pl, [scan[i] for i in good], [truth[i] for i in good]) < 0.05
+    assert pl.scale == pytest.approx(1.0, abs=0.01)

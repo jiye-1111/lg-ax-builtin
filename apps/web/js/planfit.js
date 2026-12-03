@@ -20,7 +20,8 @@ export function resultSentence(fp) {
   if (!a) return "";
   if (a.by === "plan") { // 도면 기준 구조: 집 전체 벽·문·창·바닥은 도면, 가구는 스캔
     const add = (a.added || []).length;
-    return `도면대로 집 전체 벽·문·창을 만들고 스캔한 가구를 맞춘 자리에 올렸어요${add ? `. 스캔에 없던 문·창 ${add}곳도 달았어요` : ""}${fp.scale_from !== "dimensions" ? ". 치수가 없는 도면이라 크기는 스캔에 맞췄어요" : ""}`;
+    const diff = (fp.diffs || []).length;
+    return `도면대로 집 전체 벽·문·창을 만들고 스캔한 곳은 스캔 길이로 맞췄어요${add ? `. 스캔에 없던 문·창 ${add}곳도 달았어요` : ""}${fp.scale_from !== "dimensions" ? ". 치수가 없는 도면이라 크기는 스캔에 맞췄어요" : ""}${diff ? ". 도면과 크게 다른 벽은 3D 위에서 하나씩 알려 드려요" : ""}`;
   }
   if (a.by === "place") {
     if (fp.scale_from !== "dimensions") return "스캔한 자리를 도면에 맞췄어요. 이 도면은 치수가 없어서 벽과 문·창은 스캔 그대로예요";
