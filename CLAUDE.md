@@ -36,9 +36,10 @@ uv run python -m worker.converter X.usdz  # USDZ → room.json 출력
 
 ## 두 PC 작업 (개발 PC Claude Code + Codex PC)
 자세한 순서는 `docs/two-pc.md`.
-- main에 직접 push·force push 금지. 브랜치 → PR → `uv run pytest` 통과하면 직접 머지. main은 웹으로 바로 자동 배포된다.
-- 브랜치: 개발 PC(Claude Code, jiye-1111) `claude/<기능>`, Codex PC(sjijiy00) `jiyeonson` 하나를 계속 쓴다. 다른 PC 브랜치에는 push하지 않는다.
-- `jiyeonson` PR은 일반 머지(`gh pr merge --merge`)만. squash·브랜치 삭제 금지 (다음 PR부터 충돌남).
-- 시작하면 바로 초안 PR(`gh pr create --draft`)을 올리고, 시작 전에 `gh pr list`로 열린 PR과 겹치는 기능·파일을 피한다.
-- 머지 전에 `git merge origin/main`으로 최신 main을 합친다. 이미 push한 브랜치는 rebase하지 않는다.
+- 개발 PC(Claude Code, jiye-1111)는 이 저장소(jiye-1111/lg-ax-builtin)에서 `claude/<기능>` 브랜치 → main PR.
+- Codex PC(sjijiy00)는 팀 저장소 2Jaegon/LG_HouseTwin의 `jiyeonson-app` 브랜치 하나를 계속 쓰고, PR은 팀 `jiye`로만 보낸다. 팀 main·다른 사람 브랜치(`jiyeonson` 모델 작업 등)는 건드리지 않는다.
+- 팀 `jiye`와 이 저장소 main은 매시간 양쪽으로 동기화된다. Codex 변경은 최대 1시간 뒤 main에 들어가 배포된다.
+- 직접 push·force push 금지. PR → `uv run pytest` 통과하면 직접 머지. 머지는 일반 머지(`gh pr merge --merge`)만, `jiyeonson-app` 삭제 금지.
+- 시작하면 바로 초안 PR(`--draft`)을 올리고, 시작 전에 두 저장소의 열린 PR을 보고 겹치는 기능·파일을 피한다.
+- 머지 전에 최신 main을 합친다 (Codex PC는 `git fetch app main` → `git merge app/main`). 이미 push한 브랜치는 rebase하지 않는다.
 - 웹 JS·CSS를 바꾸면 `apps/web/sw.js` `VERSION`을 올린다. 이 줄이 충돌하면 양쪽 중 큰 숫자 + 1.
