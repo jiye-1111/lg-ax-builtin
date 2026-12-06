@@ -60,9 +60,10 @@ def test_reuse_and_purchase_units_survive_preview_apply_and_reload(env):
     assert row["line_krw"] == svc.catalog.get(A).price_krw - row["discount_krw"]
     cid = cs["case_id"]
     before = c.get(url).json()["scene_state"]["placements"]
-    pv = c.post(url + f"/kitchen/cases/{cid}/preview", json={}).json()
-    reused = [p for p in pv["scene_state"]["placements"] if p.get("source_owned_id") == oid]
-    assert len(reused) == 1 and reused[0]["purchase_source"] == "owned"
+    for layout in range(len(cs["layouts"])):
+        pv = c.post(url + f"/kitchen/cases/{cid}/preview", json={"layout": layout}).json()
+        reused = [p for p in pv["scene_state"]["placements"] if p.get("source_owned_id") == oid]
+        assert len(reused) == 1 and reused[0]["purchase_source"] == "owned"
     assert c.get(url).json()["scene_state"]["placements"] == before
     assert not cs["layouts"][0]["blocking"], cs["check"]
     r = c.post(url + f"/kitchen/cases/{cid}/apply", json={})
@@ -101,6 +102,20 @@ def test_same_sku_can_be_explicitly_bought_again(env):
     cs = c.post(url + "/kitchen/cases").json()["cases"][0]
     assert cs["price"]["rows"][0]["purchase_qty"] == 1
     assert cs["price"]["subtotal_krw"] > 0
+
+
+def test_edit_before_apply_keeps_owned_provenance(env):
+    c, url, oid, _ = env
+    c.put(url + "/kitchen/brief", json={"need": ["refrigerator"]})
+    c.put(url + "/kitchen/picks", json={"slot": "refrigerator", "skus": [A], "reuse": {A: [oid]}})
+    cs = c.post(url + "/kitchen/cases").json()["cases"][0]
+    spec = cs["layouts"][0]["spec"]
+    assert any((m.get("app") or {}).get("owned_id") == oid for m in spec["rows"]["base"])
+    # This is the same path as '장 고쳐 보기' → confirm in the manual run editor.
+    r = c.post(url + "/runs", json=spec)
+    assert r.status_code == 200, r.text
+    app = next(p for p in r.json()["scene_state"]["placements"] if p["sku"] == A)
+    assert app["source_owned_id"] == oid and app["purchase_source"] == "owned"
 
 
 def test_changed_quantity_invalidates_old_case_before_apply(env):

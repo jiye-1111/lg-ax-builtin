@@ -161,11 +161,13 @@ export function kitchenFlow(ctx) {
     ctx.closeBot();
     ctx.look?.(r.layout.wall_id); // 주방 벽이 잘 보이게
     const c = r.case, [tl, tc] = TIER[c.check.tier];
+    const editNeedsApply = c.price.rows.some((row) => row.owned_qty && !c.items.find((i) => i.sku === row.sku)?.owned_ids?.length);
     bar.hidden = false;
     bar.innerHTML = `<div class="kit-bar-t"><b>미리 보는 중 · ${esc(title(c))}</b><span class="kit-tag ${tc}">${tl}</span>
         ${r.note ? `<small>${esc(r.note)}</small>` : ""}${!pv.can ? `<small class="no">${esc(r.layout.blocking[0])}</small>` : ""}</div>
       <div class="kit-bar-a">${pv.can ? `<button class="primary small" data-apply>이 안 적용</button>` : ""}
-        <button class="ghost small" data-edit>장 고쳐 보기</button><button class="ghost small" data-back>그만 보기</button></div>`;
+        <button class="ghost small" data-edit ${editNeedsApply ? "disabled" : ""}>장 고쳐 보기</button><button class="ghost small" data-back>그만 보기</button></div>
+      ${editNeedsApply ? `<small>보유 가전 연결을 유지하려면 먼저 이 안을 적용한 뒤 장을 편집해 주세요.</small>` : ""}`;
     bar.querySelector("[data-back]").onclick = () => { endPreview(); ctx.openBot(); };
     bar.querySelector("[data-edit]").onclick = () => {
       // 벽면 맞춤가구 편집기로: 미리 보기는 그대로 두고 편집기가 고칠 때마다 다시 미리 본다 (확정해야 저장)

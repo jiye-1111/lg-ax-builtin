@@ -905,6 +905,7 @@ class RunApp(BaseModel):
     model_config = {"extra": "forbid"}
     id: Optional[str] = Field(None, max_length=40, description="이미 놓은 가전을 이 장에 연결 (새로 만들지 않음)")
     sku: Optional[str] = Field(None, max_length=40, description="이 모델을 장에 새로 넣기")
+    owned_id: Optional[str] = Field(None, min_length=1, max_length=40, description="sku와 같은 모델로 등록된 우리 집 보유품 재사용")
 
 
 class RunModule(BaseModel):
@@ -912,7 +913,7 @@ class RunModule(BaseModel):
     id: Optional[str] = Field(None, max_length=40, description="이 세트에 이미 있는 장 (없으면 새 장)")
     preset: Optional[str] = Field(None, pattern=r"^[a-z0-9_]{2,40}$")
     kind: Optional[CabKind] = None
-    gap_mm: Mm = 0
+    gap_mm: float = Field(0, ge=0, le=20000, allow_inf_nan=False, description="모듈 사이 간격. 하우니가 만든 긴 벽의 상부장 시작 간격도 허용")
     outer_mm: Optional[MmBox] = None
     parts: Optional[CabParts] = None
     finish: Optional[CabFinish] = None

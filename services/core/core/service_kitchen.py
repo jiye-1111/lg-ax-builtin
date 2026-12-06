@@ -197,11 +197,11 @@ class KitchenMixin:
         self._save_project(p)
         return self._kitchen_view(room, p)
 
-    def _validate_reuse(self, p: dict, sku: str, ids: list[str], qty: int) -> None:
+    def _validate_reuse(self, p: dict, sku: str, ids: list[str], qty: int, exclude_placement: str | None = None) -> None:
         if len(ids) > qty or len(set(ids)) != len(ids):
             raise self._invalid("재사용할 보유 가전 수는 배치 수량 이하여야 하고 중복될 수 없어요")
         inventory = {o["id"]: o for o in self._home(p)["owned"]}
-        linked = {x.get("source_owned_id") for x in p["scene_state"]["placements"]}
+        linked = {x.get("source_owned_id") for x in p["scene_state"]["placements"] if x["placement_id"] != exclude_placement}
         for oid in ids:
             o = inventory.get(oid)
             if not o or o.get("sku") != sku:
@@ -292,14 +292,16 @@ class KitchenMixin:
     def _base_row(self, items: list[dict], sink: bool) -> list[dict]:
         apps = {}
         for it in items:
-            apps.setdefault(it["slot"], []).extend([it["sku"]] * int(it.get("qty") or 1))
-        row = [{"preset": "bay_fridge", "app": {"sku": s}} for slot in ("refrigerator", "kimchi") for s in apps.get(slot, [])]
+            ids = it.get("owned_ids") or []
+            apps.setdefault(it["slot"], []).extend({"sku": it["sku"], **({"owned_id": ids[i]} if i < len(ids) else {})}
+                                                   for i in range(int(it.get("qty") or 1)))
+        row = [{"preset": "bay_fridge", "app": a} for slot in ("refrigerator", "kimchi") for a in apps.get(slot, [])]
         row.append({"preset": "base_drawer3"})
         if sink:
             row.append({"preset": "sink_800"})
-        row += [{"preset": "bay_dishwasher", "app": {"sku": s}} for s in apps.get("dishwasher", [])]
+        row += [{"preset": "bay_dishwasher", "app": a} for a in apps.get("dishwasher", [])]
         row += [{"preset": "base_door"}] if not apps.get("dishwasher") else []
-        row += [{"preset": "bay_cooktop", "app": {"sku": s}} for s in apps.get("cooktop", [])]
+        row += [{"preset": "bay_cooktop", "app": a} for a in apps.get("cooktop", [])]
         row.append({"preset": "base_door"})
         return row
 
@@ -556,6 +558,11 @@ class KitchenMixin:
             units = [x for x in ss["placements"] if x["placement_id"] in app_ids and x["sku"] == it["sku"]]
             ids = list(it.get("owned_ids") or [])
             for index, x in enumerate(units):
+                if "owned_ids" in it:
+                    # A mirrored row can put the reused unit last. _run_link has
+                    # already attached the correct id to that particular unit.
+                    x["purchase_source"] = "owned" if x.get("source_owned_id") in ids else "new"
+                    continue
                 x["purchase_source"] = "owned" if index < row["owned_qty"] else "new"
                 if index < len(ids):
                     x["source_owned_id"] = ids[index]
