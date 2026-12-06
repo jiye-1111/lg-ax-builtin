@@ -118,8 +118,9 @@ export function openOnboarding({ pid, home, catalog, onDone, save, later }) {
 }
 
 // ---------------- 3D 표시용 ----------------
-export function homeMarks(home) {
-  const owned = (home?.owned || []).filter((o) => o.place).map((o) => ({
+export function homeMarks(home, placements = []) {
+  const linked = new Set(placements.map((p) => p.source_owned_id).filter(Boolean));
+  const owned = (home?.owned || []).filter((o) => o.place && !linked.has(o.id)).map((o) => ({
     id: o.id, center_xz: o.place.center_xz, yaw_rad: o.place.yaw_rad, size_m: o.size_m, keep: o.keep, sku: o.sku || null,
     label: `보유 ${catKo(o.category)}${o.place.precision === "approx" ? " (대략)" : ""}${o.keep ? "" : " · 이동 가능"}`,
   }));

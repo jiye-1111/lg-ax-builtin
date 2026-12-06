@@ -30,7 +30,7 @@ import { RIG_MAKERS } from "./rigs/handoff.js";
 import { driveRig, rigParts } from "./rigs/parts.js";
 import { dressRoom, furnish, shadowShell, cutWalls, wallPieces, piecesGeometry, outlineGeometry, furnitureTemplate, fitFurniture, tintFurniture, glassLook, WIDE_DOOR_M, WIDE_WINDOW_M } from "./room3d.js";
 
-const VERDICT_HEX = { fit: 0x1e7a4f, conditional: 0x1e7a4f, no_fit: 0xb3261e, unknown: 0x5b6370 };
+const VERDICT_HEX = { fit: 0x1e7a4f, conditional: 0x9a6400, no_fit: 0xb3261e, unknown: 0x5b6370 };
 // 고른 것도 판정 색 그대로 (빨강 = 안 들어감으로 읽히므로 선택·필요 공간에 LG 레드를 쓰지 않는다)
 const SELECT_HEX = 0x5b6370;
 const CLICK_PX = 6; // 이 이하로 움직이면 클릭으로 본다

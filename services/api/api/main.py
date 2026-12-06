@@ -905,6 +905,7 @@ class RunApp(BaseModel):
     model_config = {"extra": "forbid"}
     id: Optional[str] = Field(None, max_length=40, description="이미 놓은 가전을 이 장에 연결 (새로 만들지 않음)")
     sku: Optional[str] = Field(None, max_length=40, description="이 모델을 장에 새로 넣기")
+    owned_id: Optional[str] = Field(None, min_length=1, max_length=40, description="sku와 같은 모델로 등록된 우리 집 보유품 재사용")
 
 
 class RunModule(BaseModel):
@@ -912,7 +913,7 @@ class RunModule(BaseModel):
     id: Optional[str] = Field(None, max_length=40, description="이 세트에 이미 있는 장 (없으면 새 장)")
     preset: Optional[str] = Field(None, pattern=r"^[a-z0-9_]{2,40}$")
     kind: Optional[CabKind] = None
-    gap_mm: Mm = 0
+    gap_mm: float = Field(0, ge=0, le=20000, allow_inf_nan=False, description="모듈 사이 간격. 하우니가 만든 긴 벽의 상부장 시작 간격도 허용")
     outer_mm: Optional[MmBox] = None
     parts: Optional[CabParts] = None
     finish: Optional[CabFinish] = None
@@ -1336,6 +1337,8 @@ class KitchenPicksIn(BaseModel):
     slot: KitchenSlot
     skus: list[Sku] = Field(max_length=3, description="이 품목에서 비교할 모델 (같은 주방에 같이 넣지 않음)")
     qty: Optional[int] = Field(None, ge=1, le=2, description="같은 품목을 두 대 넣을 때만 2")
+    reuse: Optional[dict[Sku, list[Annotated[str, Field(min_length=1, max_length=40)]]]] = Field(
+        None, max_length=3, description="모델별 재사용할 우리 집 보유 가전 id. 빈 목록은 전량 새 구매")
 
 
 class KitchenSayIn(BaseModel):
@@ -1360,7 +1363,7 @@ def kitchen_brief(pid: str, body: KitchenBriefIn, s: Service = S):
 
 @app.put("/api/projects/{pid}/kitchen/picks")
 def kitchen_picks(pid: str, body: KitchenPicksIn, s: Service = S):
-    return s.kitchen_picks(pid, body.slot, body.skus, body.qty)
+    return s.kitchen_picks(pid, body.slot, body.skus, body.qty, body.reuse)
 
 
 @app.post("/api/projects/{pid}/kitchen/say")

@@ -13,11 +13,13 @@ import heapq
 import itertools
 import json
 import math
+from collections import Counter
 
 # ---------------- 케이스 ----------------
 
 def case_id(items: list[dict]) -> str:
-    key = sorted((i["slot"], i["sku"], int(i.get("qty") or 1), json.dumps(i.get("options") or {}, sort_keys=True)) for i in items)
+    key = sorted((i["slot"], i["sku"], int(i.get("qty") or 1),
+                  json.dumps({**(i.get("options") or {}), **({"owned_ids": sorted(i["owned_ids"])} if "owned_ids" in i else {})}, sort_keys=True)) for i in items)
     return "k_" + hashlib.sha1(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:10]
 
 
@@ -59,9 +61,12 @@ def _discount_amount(d: dict, price: int) -> int:
 def price_summary(items: list[dict], prices: dict[str, dict], discounts: list[dict], owned: list[str], today: str) -> dict:
     """케이스 가격. 보유 가전은 신규 구매 금액에 넣지 않는다. 가격이 하나라도 없으면 '확인된 금액 소계'."""
     rows, subtotal, complete = [], 0, True
-    owned = set(owned)
+    owned = Counter(owned)
     for it in items:
         sku, q = it["sku"], int(it.get("qty") or 1)
+        own_q = min(q, len(set(it["owned_ids"]))) if "owned_ids" in it else min(q, owned[sku])
+        owned[sku] = max(0, owned[sku] - own_q)
+        buy_q = q - own_q
         p = prices.get(sku) or {}
         price = p.get("price_krw")
         mine = [d for d in discounts if d.get("sku") == sku]
@@ -71,13 +76,14 @@ def price_summary(items: list[dict], prices: dict[str, dict], discounts: list[di
         single = max((_discount_amount(d, price) for d in good if not d.get("stackable")), default=0)
         use = [d for d in good if d.get("stackable")] if stack >= single else [max((d for d in good if not d.get("stackable")), key=lambda d: _discount_amount(d, price))]
         per_unit = max(stack, single)
-        row = {"slot": it["slot"], "sku": sku, "qty": q, "owned": sku in owned, "price_krw": price,
-               "status": "확인됨" if price is not None else "확인 필요",
+        row = {"slot": it["slot"], "sku": sku, "qty": q, "owned": buy_q == 0,
+               "owned_qty": own_q, "purchase_qty": buy_q, "price_krw": price,
+               "status": "보유 가전" if not buy_q else "확인됨" if price is not None else "확인 필요",
                "price_checked_at": p.get("price_checked_at"), "source_url": p.get("source_url"),
-               "discounts": [{k: d.get(k) for k in (*DISCOUNT_FIELDS, "amount_krw", "rate")} for d in use if use and per_unit],
+               "discounts": [{k: d.get(k) for k in (*DISCOUNT_FIELDS, "amount_krw", "rate")} for d in use if use and per_unit and buy_q],
                "discounts_unconfirmed": [{k: d.get(k) for k in (*DISCOUNT_FIELDS, "amount_krw", "rate", "verified")} for d in mine if d not in good],
-               "discount_krw": per_unit * q if price is not None else 0}
-        row["line_krw"] = None if price is None else price * q - row["discount_krw"]
+               "discount_krw": per_unit * buy_q if price is not None else 0}
+        row["line_krw"] = 0 if not buy_q else None if price is None else price * buy_q - row["discount_krw"]
         if not row["owned"]:
             if price is None:
                 complete = False

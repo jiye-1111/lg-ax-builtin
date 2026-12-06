@@ -549,6 +549,11 @@ class RunMixin:
         pls = p["scene_state"]["placements"]
         cab = next(x for x in pls if x["placement_id"] == cab_id)
         cur = next((y for y in pls if y.get("in_cab") == cab_id), None)
+        owned_id = (app or {}).get("owned_id")
+        if owned_id:
+            if not app.get("sku") or app.get("id"):
+                raise self._invalid("보유품 재사용은 모델(sku)과 보유품(owned_id)으로 지정해 주세요")
+            self._validate_reuse(p, app["sku"], [owned_id], 1, cur["placement_id"] if cur else None)
         if app and app.get("id"):
             if cur is not None and cur["placement_id"] == app["id"]:
                 return
@@ -561,6 +566,8 @@ class RunMixin:
             return
         if app and app.get("sku"):
             if cur is not None and cur["sku"] == app["sku"]:
+                if owned_id:
+                    cur.update(purchase_source="owned", source_owned_id=owned_id)
                 return
             prod = self._cab_category_ok(cab["cab"]["kind"], app["sku"])
             d = prod.product_dims_mm
@@ -573,7 +580,8 @@ class RunMixin:
             pls.append({"placement_id": self.db.next_id("pl") if not cab_id.startswith("new") else f"{cab_id}_app", "sku": app["sku"],
                         "zone_id": None, "center_xz": c, "yaw_rad": yaw, "size_m": size, "wall_id": None,
                         "color": opt.color if opt else None, "hex": opt.hex_approx if opt else None, "verdict": "unknown",
-                        "reasons": [], "base_m": 0.0, "on": None, "tabletop": False, "in_cab": cab_id, "cab_made": True})
+                        "reasons": [], "base_m": 0.0, "on": None, "tabletop": False, "in_cab": cab_id, "cab_made": True,
+                        **({"purchase_source": "owned", "source_owned_id": owned_id} if owned_id else {})})
             return
         self._unlink_app(p, cur)
 

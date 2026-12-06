@@ -360,7 +360,8 @@ class CabinetMixin:
             pls.append({"placement_id": old["placement_id"] if old else self.db.next_id("pl"), "sku": sku, "zone_id": None,
                         "center_xz": c, "yaw_rad": yaw, "size_m": size, "wall_id": None,
                         "color": opt.color if opt else None, "hex": opt.hex_approx if opt else None,
-                        "verdict": "unknown", "reasons": [], "base_m": 0.0, "on": None, "tabletop": False, "in_cab": placement_id})
+                        "verdict": "unknown", "reasons": [], "base_m": 0.0, "on": None, "tabletop": False, "in_cab": placement_id,
+                        **({k: old[k] for k in ("purchase_source", "source_owned_id") if k in old} if old and old["sku"] == sku else {})})
         self._rejudge_all(room, p)
         self._save_project(p)
         return self._cab_done(pid, placement_id)

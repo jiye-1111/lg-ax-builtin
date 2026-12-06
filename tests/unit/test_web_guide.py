@@ -94,11 +94,10 @@ def test_simple_layout_from_corrected_mockup():
     # 조작은 서버 계산을 그대로: 자동 정렬, 알맞은 자리, 이 집에 들어가는 제품
     for path in ("/auto-align", "/auto-place", "/suggest"):
         assert path in REMODEL, path
-    # 지예: 들어가는 건 굳이 표시하지 않고, 안 되는 것만 알린다 ('확인 필요'·'들어가요' 표시 없음)
-    # 예외(지예, 2026-12-03): 도면에만 있는 벽 앞은 스캔이 못 본 곳이라 '확인 필요'로 보인다 (plan_only 줄에서만)
-    lines = [ln for ln in (REMODEL + GUIDE).splitlines() if "확인 필요" in ln and "현장 확인" not in ln]
-    assert 'badge rec' not in REMODEL and all(("onPlanWall" in ln or "planOnly" in ln or "plan_only" in ln or "도면에만" in ln) for ln in lines), lines
-    assert "채광" in GUIDE and "와이파이" in GUIDE and "설치 가능합니다!" in GUIDE
+    # 고객 요청(2026-12-06): 조건부·미확인을 적합으로 숨기지 않는다.
+    assert 'badge rec' not in REMODEL and "확인 필요" in GUIDE
+    assert "채광" in GUIDE and "와이파이" in GUIDE
+    assert "설치 가능합니다!" not in GUIDE and "설치 조건은 별도 확인" in GUIDE
 
 
 def test_first_visit_tour_with_haunie():
