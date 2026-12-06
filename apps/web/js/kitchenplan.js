@@ -156,7 +156,7 @@ export function kitchenFlow(ctx) {
   const endPreview = () => { pv = null; bar.hidden = true; bar.innerHTML = ""; ctx.restore(); };
   const preview = async (cid, layout) => {
     const r = await call(`/cases/${cid}/preview`, "POST", { layout });
-    pv = { case_id: cid, layout: r.layout.index, spec: r.layout.spec, can: !r.layout.blocking.length };
+    pv = { case_id: cid, layout: r.layout.index, spec: r.layout.spec, modules: r.modules, can: !r.layout.blocking.length };
     ctx.preview(r.scene_state);
     ctx.closeBot();
     ctx.look?.(r.layout.wall_id); // 주방 벽이 잘 보이게
@@ -171,9 +171,10 @@ export function kitchenFlow(ctx) {
     bar.querySelector("[data-back]").onclick = () => { endPreview(); ctx.openBot(); };
     bar.querySelector("[data-edit]").onclick = () => {
       // 벽면 맞춤가구 편집기로: 미리 보기는 그대로 두고 편집기가 고칠 때마다 다시 미리 본다 (확정해야 저장)
-      const s = pv.spec;
+      const s = pv.spec, positions = pv.modules;
       endPreview();
       ctx.openRun({ wall_id: s.wall_id, room: "kitchen", start_mm: s.start_mm,
+        proposal_positions: positions,
         rows: Object.fromEntries(Object.entries(s.rows).map(([t, rows]) => [t, rows.map((m, i) => ({ uid: `k${t}${i}`, ...m }))])),
         note: "하우니가 만든 배치예요. 장을 고치면 바로 다시 보여 주고, 확정해야 저장해요" });
     };

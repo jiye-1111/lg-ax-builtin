@@ -974,7 +974,16 @@ export function openRunEditor(mount, ctx, start = {}) {
       }
       for (const t of TIERS) st.rows[t] = saved.rows[t].map((r) => ({ uid: uid(), id: r.id, s_mm: r.s_mm ?? s0?.[r.id] ?? 0, fill: r.fill ?? false }));
     }
-    if (first.length) { // 상세의 '맞춤장 만들기': 그 장을 미리보기로 (놓기 전까지 저장 안 함)
+    const proposal = first.length && start.proposal_positions?.length;
+    if (proposal) { // 하우니의 전체 설계안: 모든 장과 서버가 계산한 자리를 함께 전달한다.
+      const indices = { base: 0, wall: 0 };
+      for (const { t, m } of first) {
+        const idx = indices[t]++, pos = start.proposal_positions.find((p) => p.tier === t && p.idx === idx);
+        if (!pos || !Number.isFinite(pos.s0)) throw new Error("설계안의 장 위치가 없어요. 비교안을 다시 만들어 주세요");
+        st.rows[t].push({ ...m, uid: uid(), s_mm: pos.s0, fill: true });
+      }
+      first = [];
+    } else if (first.length) { // 상세의 '맞춤장 만들기': 그 장을 미리보기로 (놓기 전까지 저장 안 함)
       const { t, m } = first[0];
       const pm = { uid: uid(), preset: m.preset, s_mm: null, fill: true, ...(m.app ? { app: m.app } : {}) };
       st.rows[t].push(pm);
@@ -983,6 +992,7 @@ export function openRunEditor(mount, ctx, start = {}) {
     }
     ctx.lookWall?.(wid);
     histReset();
+    if (proposal) st.dirty = true;
     refresh(); render();
   };
   const pickWall = (wid) => {

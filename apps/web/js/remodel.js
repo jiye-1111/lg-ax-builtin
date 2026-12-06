@@ -924,8 +924,8 @@ export async function customer(pid) {
       planned: plannedForFlow, // 온보딩에서 고른 구매 예정 가전을 배치안 가전 목록에 미리 담는다
       builtIn: (sku) => ["built_in", "built_in_look"].includes(prodOf(sku)?.install_type), // 빌트인·빌트인 핏만 맞춤장에 넣는다
       placed: () => (realState || project.scene_state).placements,
-      preview: (ss) => { project.scene_state = ss; draw(); },
-      restore: (end) => { if (realState) project.scene_state = realState; draw(); if (end) endRun(); },
+      preview: (ss) => { project.scene_state = ss; viewer.setHomeMarks(homeMarks(homeInfo, ss.placements)); draw(); },
+      restore: (end) => { if (realState) project.scene_state = realState; viewer.setHomeMarks(homeMarks(homeInfo, project.scene_state.placements)); draw(); if (end) endRun(); },
       // 모듈 하나를 놓거나 저장할 때마다: 저장된 장면을 원래 장면으로 삼는다 (취소해도 이미 놓은 것은 남는다)
       saved: (resp) => { realState = resp.scene_state; project.scene_state = resp.scene_state; document.dispatchEvent(new Event("lgb:changed")); },
       runs: () => (realState || project.scene_state).cab_runs || [],
