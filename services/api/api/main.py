@@ -1336,6 +1336,8 @@ class KitchenPicksIn(BaseModel):
     slot: KitchenSlot
     skus: list[Sku] = Field(max_length=3, description="이 품목에서 비교할 모델 (같은 주방에 같이 넣지 않음)")
     qty: Optional[int] = Field(None, ge=1, le=2, description="같은 품목을 두 대 넣을 때만 2")
+    reuse: Optional[dict[Sku, list[Annotated[str, Field(min_length=1, max_length=40)]]]] = Field(
+        None, max_length=3, description="모델별 재사용할 우리 집 보유 가전 id. 빈 목록은 전량 새 구매")
 
 
 class KitchenSayIn(BaseModel):
@@ -1360,7 +1362,7 @@ def kitchen_brief(pid: str, body: KitchenBriefIn, s: Service = S):
 
 @app.put("/api/projects/{pid}/kitchen/picks")
 def kitchen_picks(pid: str, body: KitchenPicksIn, s: Service = S):
-    return s.kitchen_picks(pid, body.slot, body.skus, body.qty)
+    return s.kitchen_picks(pid, body.slot, body.skus, body.qty, body.reuse)
 
 
 @app.post("/api/projects/{pid}/kitchen/say")

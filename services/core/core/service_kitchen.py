@@ -19,7 +19,7 @@ from recommender import bay
 from recommender.benefits import benefit_of
 from recommender.cabinet import KINDS
 from recommender.collide import bodies_from
-from recommender.kitchen_cases import FLOW_BASIS, make_cases, price_summary, rank_cases, walk_flow
+from recommender.kitchen_cases import FLOW_BASIS, case_id, make_cases, price_summary, rank_cases, walk_flow
 from recommender.runs import openings_on_wall, wall_axes
 
 from .config import ROOT
@@ -48,19 +48,38 @@ class KitchenMixin:
     # ---- 상태 ----
     @staticmethod
     def _kit(p: dict) -> dict:
+        first = "hauni_kitchen" not in p["scene_state"]
         k = p["scene_state"].setdefault("hauni_kitchen", {})
         k.setdefault("brief", {"need": [], "owned": [], "purpose": None})
         k.setdefault("picks", {})
         k.setdefault("qty", {})
         k.setdefault("cases", [])
+        k.setdefault("reuse", {})
+        if first:
+            for row in ((p["scene_state"].get("home") or {}).get("profile") or {}).get("planned") or []:
+                slot = next((s for s in ORDER if row["category"] in SLOTS[s]["cats"]), None)
+                if slot:
+                    if slot not in k["brief"]["need"]:
+                        k["brief"]["need"].append(slot)
+                    if row.get("sku"):
+                        k["picks"].setdefault(slot, []).append(row["sku"])
         return k
+
+    @staticmethod
+    def _selection_key(k: dict) -> str:
+        need = (k.get("brief") or {}).get("need") or []
+        picks = {s: v for s, v in (k.get("picks") or {}).items() if s in need and v}
+        return _hash({"brief": {**(k.get("brief") or {}), "need": sorted(picks)}, "picks": picks,
+                      "qty": {s: (k.get("qty") or {}).get(s, 1) for s in picks},
+                      "reuse": {sku: ids for sku, ids in (k.get("reuse") or {}).items() if any(sku in v for v in picks.values())}})
 
     @staticmethod
     def _home_key(p: dict) -> str:
         """미리 보기가 낡았는지 보려고: 놓인 것·치운 것·세트가 바뀌면 달라진다."""
         ss = p["scene_state"]
         return _hash({"pl": [(x.get("placement_id"), x.get("sku"), x.get("center_xz"), x.get("yaw_rad"), x.get("size_m")) for x in ss["placements"]],
-                      "hid": sorted(ss.get("hidden_objects") or []), "walls": sorted(ss.get("hidden_walls") or [])})
+                      "hid": sorted(ss.get("hidden_objects") or []), "walls": sorted(ss.get("hidden_walls") or []),
+                      "inventory": ss.get("home"), "selection": KitchenMixin._selection_key(ss.get("hauni_kitchen") or {})})
 
     def _discount_file(self) -> dict:
         """discounts.json (할인 시트에서 받은 값). 파일이 바뀌면 다시 읽는다."""
@@ -143,8 +162,22 @@ class KitchenMixin:
         k = self._kit(p)
         need = [s for s in ORDER if s in k["brief"]["need"]]
         cases = k["cases"]
-        return {"brief": k["brief"], "picks": k["picks"], "qty": k["qty"], "questions": self._questions(k),
-                "space": self._space(room, p), "candidates": [{"slot": s, "label": SLOTS[s]["label"], "items": self._candidates(s)} for s in need],
+        home = self._home(p)
+        inventory = [{**o, "name": self._prod(o.get("sku")).name if o.get("sku") and self._prod(o["sku"]) else o["category"],
+                      "slot": next((s for s in ORDER if o["category"] in SLOTS[s]["cats"]), None)} for o in home["owned"]]
+        candidates = [{"slot": s, "label": SLOTS[s]["label"], "items": self._candidates(s)} for s in need]
+        for group in candidates:
+            for o in inventory:
+                prod = self._prod(o["sku"]) if o.get("sku") else None
+                if o["slot"] != group["slot"] or not prod or any(x["sku"] == prod.sku for x in group["items"]):
+                    continue
+                d = prod.product_dims_mm
+                group["items"].append({"sku": prod.sku, "name": prod.name, "dims_mm": {"w": d.w, "h": d.h, "d": d.d},
+                                       "price_krw": prod.price_krw, "price_checked_at": prod.price_checked_at,
+                                       "source_url": prod.source_url, "reason": "우리 집에 등록한 보유 모델", "install": self._install_status(prod.sku)})
+        return {"brief": k["brief"], "picks": k["picks"], "qty": k["qty"], "reuse": k["reuse"],
+                "owned_inventory": inventory, "planned_inventory": home["profile"]["planned"], "questions": self._questions(k),
+                "space": self._space(room, p), "candidates": candidates,
                 "cases": cases, "compare": k.get("compare") or {"top": [], "ranked": [], "needs_check": [], "blocked": []},
                 "applied": k.get("applied"), "flow_basis": FLOW_BASIS, "stale": bool(cases) and k.get("home") != self._home_key(p)}
 
@@ -164,7 +197,21 @@ class KitchenMixin:
         self._save_project(p)
         return self._kitchen_view(room, p)
 
-    def _set_picks(self, p: dict, slot: str, skus: list[str], qty: int | None = None) -> None:
+    def _validate_reuse(self, p: dict, sku: str, ids: list[str], qty: int) -> None:
+        if len(ids) > qty or len(set(ids)) != len(ids):
+            raise self._invalid("재사용할 보유 가전 수는 배치 수량 이하여야 하고 중복될 수 없어요")
+        inventory = {o["id"]: o for o in self._home(p)["owned"]}
+        linked = {x.get("source_owned_id") for x in p["scene_state"]["placements"]}
+        for oid in ids:
+            o = inventory.get(oid)
+            if not o or o.get("sku") != sku:
+                raise self._invalid("이 집에 등록된 같은 모델의 보유 가전을 골라 주세요")
+            if o.get("keep") and o.get("place"):
+                raise self._invalid("위치 유지 중인 보유 가전이에요. 기존 자리에 두고 새 구매만 계획하거나, 우리 집 정보에서 이동 가능으로 바꿔 주세요")
+            if oid in linked:
+                raise self._invalid("이미 배치한 보유 가전이에요. 배치된 제품을 직접 편집해 주세요")
+
+    def _set_picks(self, p: dict, slot: str, skus: list[str], qty: int | None = None, reuse: dict | None = None) -> None:
         if slot not in SLOTS:
             raise self._invalid(f"모르는 품목: {slot}")
         skus = list(dict.fromkeys(skus))
@@ -175,15 +222,25 @@ class KitchenMixin:
             if prod.category not in SLOTS[slot]["cats"]:
                 raise self._invalid(f"{prod.name}은 {SLOTS[slot]['label']}가 아니에요")
         k = self._kit(p)
+        q = qty if qty is not None else k["qty"].get(slot, 1)
+        reuse = {s: ids for s, ids in k["reuse"].items() if s in skus} if reuse is None else reuse
+        for sku, ids in reuse.items():
+            if sku not in skus:
+                raise self._invalid("재사용 모델은 이 품목에서 고른 후보여야 해요")
+            self._validate_reuse(p, sku, ids, q)
         if skus and slot not in k["brief"]["need"]:
             k["brief"]["need"] = [s for s in ORDER if s in k["brief"]["need"] or s == slot]
         k["picks"][slot] = skus
+        for sku in list(k["reuse"]):
+            if self.catalog.get(sku).category in SLOTS[slot]["cats"]:
+                del k["reuse"][sku]
+        k["reuse"].update(reuse)
         if qty is not None:
             k["qty"][slot] = max(1, min(2, int(qty)))
 
-    def kitchen_picks(self, pid: str, slot: str, skus: list[str], qty: int | None = None) -> dict:
+    def kitchen_picks(self, pid: str, slot: str, skus: list[str], qty: int | None = None, reuse: dict | None = None) -> dict:
         room, p = self.get_room(pid), self.get_project(pid)
-        self._set_picks(p, slot, skus, qty)
+        self._set_picks(p, slot, skus, qty, reuse)
         self._save_project(p)
         return self._kitchen_view(room, p)
 
@@ -398,6 +455,9 @@ class KitchenMixin:
         return {"score": None, "basis": "색 비교 자료가 없어 같은 순위로 봐요"}
 
     def _case_eval(self, room, p: dict, case: dict, space: dict, prices: dict, discounts: list, owned: list) -> dict:
+        for it in case["items"]:
+            if "owned_ids" in it:
+                self._validate_reuse(p, it["sku"], it["owned_ids"], it["qty"])
         lays = self._layouts(room, p, case["items"], space)
         rows = []
         for i, lay in enumerate(lays):
@@ -434,11 +494,18 @@ class KitchenMixin:
         prices = {s: {"price_krw": self.catalog.get(s).price_krw, "price_checked_at": self.catalog.get(s).price_checked_at,
                       "source_url": self.catalog.get(s).source_url} for s in skus}
         disc, owned = self._discounts(), k["brief"].get("owned") or []
-        cases = [self._case_eval(room, p, c, space, prices, disc, owned) for c in make_cases(picks, k["qty"])]
+        cases = make_cases(picks, k["qty"])
+        for c in cases:
+            for it in c["items"]:
+                if it["sku"] in k["reuse"]:
+                    it["owned_ids"] = list(k["reuse"][it["sku"]])
+            c["case_id"] = case_id(c["items"])
+        cases = [self._case_eval(room, p, c, space, prices, disc, owned) for c in cases]
         r = rank_cases(cases)
         k["cases"] = cases
         k["compare"] = {key: [c["case_id"] for c in r[key]] for key in ("ranked", "top", "needs_check", "blocked")}
         k["home"] = self._home_key(p)
+        k["selection"] = self._selection_key(k)
 
     def kitchen_cases(self, pid: str) -> dict:
         room, p = self.get_room(pid), self.get_project(pid)
@@ -456,6 +523,8 @@ class KitchenMixin:
         """집이 바뀌었으면 그 케이스를 지금 집으로 다시 계산한다 (예전 미리 보기를 덮어쓰지 않고 바뀐 점을 알린다)."""
         k = self._kit(p)
         c = self._case(p, case_id)
+        if k.get("selection") and k["selection"] != self._selection_key(k):
+            raise self._invalid("모델·수량·보유 가전 선택이 바뀌었어요. 비교안을 다시 만들어 주세요")
         if k.get("home") == self._home_key(p):
             return c, False
         space = self._space(room, p)
@@ -472,11 +541,24 @@ class KitchenMixin:
             raise self._invalid("이 비교안은 놓을 자리가 없어요: " + " · ".join(c["check"]["reasons"]))
         lay = c["layouts"][min(max(0, layout), len(c["layouts"]) - 1)]
         out = self.preview_run(pid, lay["spec"])
+        self._tag_kitchen_ownership(out["scene_state"], out, c)
         out["case"] = c
         out["layout"] = lay
         out["stale"] = stale
         out["note"] = "앞서 비교한 뒤 집이 바뀌어 지금 집으로 다시 계산했어요" if stale else None
         return out
+
+    @staticmethod
+    def _tag_kitchen_ownership(ss: dict, report: dict, case: dict) -> None:
+        """Only appliances created in this run receive provenance; a matching SKU elsewhere stays a purchase."""
+        app_ids = {m["app"]["id"] for m in report["modules"] if m.get("app")}
+        for row, it in zip(case["price"]["rows"], case["items"]):
+            units = [x for x in ss["placements"] if x["placement_id"] in app_ids and x["sku"] == it["sku"]]
+            ids = list(it.get("owned_ids") or [])
+            for index, x in enumerate(units):
+                x["purchase_source"] = "owned" if index < row["owned_qty"] else "new"
+                if index < len(ids):
+                    x["source_owned_id"] = ids[index]
 
     def kitchen_apply(self, pid: str, case_id: str, layout: int = 0) -> dict:
         room, p = self.get_room(pid), self.get_project(pid)
@@ -488,6 +570,7 @@ class KitchenMixin:
             raise self._invalid("놓을 수 없는 배치예요: " + " · ".join(lay["blocking"]))
         out = self.confirm_run(pid, lay["spec"])
         p = self.get_project(pid)
+        self._tag_kitchen_ownership(p["scene_state"], out["run"], c)
         k = self._kit(p)
         k["applied"] = {"case_id": case_id, "layout": lay["index"], "run_id": out["run"]["run"]["run_id"]}
         k["home"] = "applied"  # 집이 바뀌었으니 남은 비교안은 미리 볼 때 지금 집으로 다시 계산한다

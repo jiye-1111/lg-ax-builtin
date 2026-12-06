@@ -9,6 +9,7 @@ import { doorSupport } from "./rigs/parts.js";
 import { CAB_PREFIX, cabKindOf, cabPanelHtml, doorReport, islandPassage, kitchenLibHtml, wireCabPanel } from "./kitchen.js";
 import { mountHomeCombos } from "./homecombos.js";
 import { cartHtml, cartOf, needsCheck, payPref, priceTagHtml } from "./benefit.js";
+import { isOwnedPlacement, purchasePlacements } from "./purchasing.js";
 import { nearWalls, openRunEditor } from "./wallrun.js";
 import { APP_CATS } from "./planflow.js";
 import { gapNotes } from "./gapnote.js";
@@ -2096,7 +2097,7 @@ export async function customer(pid) {
   // ---- 오른쪽 패널 ----
   // 3D 위: 고른 제품의 판정 한 줄, 아래 조작 버튼 (키보드 없이 다 되게)
   const actBar = document.getElementById("actBar"), fitBadge = document.getElementById("fitBadge");
-  const BADGE = { fit: "배치가 가능합니다!", conditional: "배치가 가능합니다!", no_fit: "이 자리에는 안 들어가요", unknown: "판정할 정보가 부족해요" };
+  const BADGE = { fit: "공간 배치 기준을 충족해요", conditional: "추가 조건 확인이 필요해요", no_fit: "이 자리에는 안 들어가요", unknown: "판정할 정보가 부족해요" };
   const autoPlace = guard(async (sku, size_m = null) => {
     if (cabKindOf(sku)) { const r = await placeCab(sku, null); viewer.lookAt(r.placement.center_xz); return; }
     const r = await post(`/api/projects/${pid}/auto-place`, { sku, ...(size_m ? { size_m } : {}) });
@@ -2755,14 +2756,19 @@ export async function customer(pid) {
   const orderSheet = document.getElementById("orderSheet");
   const closeOrder = () => { orderSheet.hidden = true; orderSheet.innerHTML = ""; };
   const openOrder = () => {
-    const pls = lgOnly(project.scene_state.placements); // 가구·소품은 꾸미기용이라 신청에 넣지 않는다
+    const all = lgOnly(project.scene_state.placements), pls = purchasePlacements(all);
+    const owned = all.filter(isOwnedPlacement);
+    const linked = new Set(owned.map((x) => x.source_owned_id));
+    const retained = (homeInfo?.owned || []).filter((x) => !linked.has(x.id));
     const bad = pls.filter((x) => x.verdict === "no_fit").length;
     const priceOf = (x) => (prodOf(x.sku) || {}).price_krw;
     const known = pls.map(priceOf).filter((n) => typeof n === "number");
     const sum = known.reduce((a, b) => a + b, 0);
     orderSheet.innerHTML = `
       <div class="order-head"><h2>구매 및 설치 신청</h2><button class="ghost small" id="orderClose">닫기</button></div>
-      ${pls.length ? `<p class="order-sum">놓은 제품 <b>${pls.length}개</b>${bad ? ` · <b class="bad">${bad}개는 지금 자리에 설치하기 어려워요</b>` : ""}</p>
+      ${all.length || retained.length ? `<p class="order-sum">새 구매 <b>${pls.length}개</b> · 보유품 <b>${owned.length + retained.length}개 (금액 제외)</b>${bad ? ` · <b class="bad">${bad}개는 지금 자리에 설치하기 어려워요</b>` : ""}</p>
+      ${owned.length ? `<ul class="order-owned">${owned.map((x) => `<li>${esc(nameOf(x.sku))} · 보유품 재사용 · 구매 금액 제외</li>`).join("")}</ul>` : ""}
+      ${retained.length ? `<ul class="order-owned">${retained.map((x) => `<li>${esc(x.sku ? nameOf(x.sku) : CATEGORY[x.category] || x.category)} · 등록된 보유품 · 구매 금액 제외${!x.place ? " · 위치 미확인" : ""}</li>`).join("")}</ul><p class="hint-sm">기존 위치에 둔 보유품의 설치 조건은 별도 확인해 주세요.</p>` : ""}
       <p class="hint-sm">제품마다 공간 판정과 전원·급배수 판정을 따로 보여 드려요. 눌러서 남은 확인 항목을 볼 수 있어요.</p>
       <div id="ucBox"><p class="hint-sm">연결 조건을 확인하는 중…</p></div>
       <ul class="order-list">${pls.map((x) => { const p = prodOf(x.sku) || { name: x.sku }; return `<li class="${x.verdict === "no_fit" ? "nofit" : ""}">
@@ -2771,7 +2777,7 @@ export async function customer(pid) {
         ${typeof p.price_krw === "number" ? `<b class="order-price">${priceTagHtml(p.price_krw, p.benefit)}</b>` : ""}
         ${x.verdict === "no_fit" ? `<button class="btn small order-fix" data-fix="${esc(x.placement_id)}">자리 옮기기</button>` : ""}
         ${p.source_url && !p.demo_only ? `<a class="btn ghost small" href="${esc(p.source_url)}" target="_blank" rel="noopener">LGE.COM에서 구매</a>` : ""}</li>`; }).join("")}</ul>
-      ${known.length ? `<p class="order-all"><span>합계 (판매가)</span><b>${sum.toLocaleString("ko-KR")}원</b></p>${cartHtml(cartOf(pls.map((x) => ({ sku: x.sku, price: priceOf(x), b: prodOf(x.sku)?.benefit, cat: prodOf(x.sku)?.category })), benefitMeta, payPref), benefitMeta, { full: true })}` : ""}
+      ${!pls.length ? `<p class="order-all"><span>새 구매 합계</span><b>0원</b></p>` : known.length ? `<p class="order-all"><span>${known.length === pls.length ? "새 구매 합계 (판매가)" : "새 구매 확인된 금액 소계"}</span><b>${sum.toLocaleString("ko-KR")}원</b></p>${cartHtml(cartOf(pls.map((x) => ({ sku: x.sku, price: priceOf(x), b: prodOf(x.sku)?.benefit, cat: prodOf(x.sku)?.category })), benefitMeta, payPref), benefitMeta, { full: true })}` : `<p>새 구매 가격 확인 필요</p>`}
       <p class="order-note">구매는 LGE.COM 제품 페이지에서 해요. 공사 여부와 비용은 현장 확인 뒤 정해져요. 지금 있는 가전(보유 가전)은 합계에 넣지 않았어요.</p>
       <div class="order-actions ir-box" id="irBox"></div>`
       : `<p class="order-sum">아직 놓은 제품이 없어요.</p><p class="order-note">왼쪽 목록에서 제품을 골라 3D에 놓으면, 설치할 수 있는 자리인지 검사한 결과와 함께 신청할 수 있어요.</p>`}`;
@@ -2835,11 +2841,11 @@ export async function customer(pid) {
   // 도면에만 있는 벽 앞: 스캔이 못 본 곳이라 실제 길이를 재야 확정된다 (2026-12-03)
   const onPlanWall = (x) => (x.reasons || []).find((r) => r.code === "plan_only");
   const checkHtml = (pls) => {
-    const need = pls.filter((x) => x.verdict !== "no_fit" && onPlanWall(x));
+    const need = pls.filter((x) => ["conditional", "unknown"].includes(x.verdict) || (x.verdict !== "no_fit" && onPlanWall(x)));
     return need.length ? `<p class="chk-head need"><span class="mk need" aria-hidden="true">!</span><b>확인이 필요한 제품 ${need.length}개</b></p>
-      <ul class="chk-list need">${need.map((x) => `<li><button data-chk-measure="${esc(onPlanWall(x).ref || "")}" data-chk-pl="${esc(x.placement_id)}">
-        <b>${esc(prodOf(x.sku)?.name || x.sku)}</b><span>${esc(onPlanWall(x).label)}</span>
-        <em>스캔하거나 벽을 재면 확정돼요</em><i aria-hidden="true">벽 재기 ›</i></button></li>`).join("")}</ul>` : "";
+      <ul class="chk-list need">${need.map((x) => `<li><button ${onPlanWall(x) ? `data-chk-measure="${esc(onPlanWall(x).ref || "")}" data-chk-pl="${esc(x.placement_id)}"` : `data-chk="${esc(x.placement_id)}"`}>
+        <b>${esc(prodOf(x.sku)?.name || x.sku)}</b><span>${esc(onPlanWall(x)?.label || (x.reasons || []).find((r) => r.verdict !== "fit")?.label || LABEL[x.verdict])}</span>
+        <em>${onPlanWall(x) ? "스캔하거나 벽을 재면 확정돼요" : "제품을 눌러 확인 항목을 봐 주세요"}</em><i aria-hidden="true">${onPlanWall(x) ? "벽 재기" : "확인하기"} ›</i></button></li>`).join("")}</ul>` : "";
   };
   // 배치 화면의 전원·급배수 연결: 놓거나 옮길 때마다 서버 판정을 다시 받는다 (늦게 온 예전 결과는 버린다)
   let ucSeq = 0;
@@ -2858,7 +2864,7 @@ export async function customer(pid) {
     const bad = pls.filter((x) => x.verdict === "no_fit");
     const need = checkHtml(pls);
     box.innerHTML = (!bad.length
-      ? (need ? "" : `<p class="chk-ok"><span class="mk" aria-hidden="true">✓</span><span><b>설치하기 어려운 자리는 없어요</b><small>조건부 항목은 '구매 및 설치 신청'에서 제품별로 봐요</small></span></p>`)
+      ? (need ? "" : `<p class="chk-ok"><span class="mk" aria-hidden="true">✓</span><span><b>공간 배치 기준을 충족해요</b><small>전원·급배수·반입 조건은 별도 확인해 주세요</small></span></p>`)
       : `<p class="chk-head"><span class="mk bad" aria-hidden="true">✕</span><b>설치하기 어려운 제품 ${bad.length}개</b></p>
         <ul class="chk-list">${bad.map((x) => { const r = badReasons(x)[0]; return `<li><button data-chk="${esc(x.placement_id)}">
           <b>${esc(prodOf(x.sku)?.name || x.sku)}</b><span>${esc(r?.label || "이 자리에는 안 들어가요")}</span>
@@ -2873,21 +2879,23 @@ export async function customer(pid) {
     }));
   };
   const renderPlacements = () => {
-    const every = project.scene_state.placements, pls = lgOnly(every);
+    const every = project.scene_state.placements, all = lgOnly(every), pls = purchasePlacements(all);
+    const linked = new Set(all.map((x) => x.source_owned_id));
+    const ownedCount = all.length - pls.length + (homeInfo?.owned || []).filter((x) => !linked.has(x.id)).length;
     document.getElementById("plCount").textContent = every.length;
-    document.getElementById("orderMini").hidden = !pls.length;
-    renderCheck(pls);
+    document.getElementById("orderMini").hidden = !all.length && !ownedCount;
+    renderCheck(all);
     // 신청 버튼 위에 합계를 같이: 놓은 제품이 있어야 버튼이 강조된다
     const price = (x) => familyOf(x.sku)?.variants.find((q) => q.sku === x.sku)?.price_krw;
     const known = pls.map(price).filter((v) => typeof v === "number"), tot = document.getElementById("orderTotal");
-    tot.hidden = !pls.length;
-    tot.innerHTML = pls.length ? `<span>LG 가전 ${pls.length}개</span><b>${known.length ? `${known.reduce((a, b) => a + b, 0).toLocaleString("ko-KR")}원` : "가격 정보 없음"}</b>${known.length < pls.length ? `<small>가격 정보가 없는 ${pls.length - known.length}개는 빼고 더했어요</small>` : ""}`
+    tot.hidden = !all.length && !ownedCount;
+    tot.innerHTML = all.length || ownedCount ? `<span>새 구매 ${pls.length}개 · 보유품 ${ownedCount}개 제외</span><b>${!pls.length ? "0원" : known.length ? `${known.reduce((a, b) => a + b, 0).toLocaleString("ko-KR")}원` : "가격 정보 없음"}</b>${known.length < pls.length ? `<small>가격 정보가 없는 ${pls.length - known.length}개는 빼고 더했어요</small>` : ""}`
       + (known.length ? cartHtml(cartOf(pls.map((x) => ({ sku: x.sku, price: price(x), b: familyOf(x.sku)?.variants.find((q) => q.sku === x.sku)?.benefit, cat: prodOf(x.sku)?.category })), benefitMeta, payPref), benefitMeta) : "") : "";
     const ob = document.getElementById("orderBtn");
     ob.classList.toggle("primary", pls.length > 0); ob.classList.toggle("ghost", !pls.length);
     document.getElementById("pls").innerHTML = every.length ? every.map((x) => `
       <li data-sel="${esc(x.placement_id || "")}" class="${x.placement_id === selPl ? "on" : ""}">
-        <i class="dot" style="background:${esc(x.hex || "#fff")}"></i><span style="flex:1">${esc(nameOf(x.sku))}</span>${x.verdict !== "no_fit" && onPlanWall(x) ? `<span class="badge conditional">확인 필요</span>` : shownVerdict(x.verdict) === "fit" ? "" : `<span class="badge ${shownVerdict(x.verdict)}">${LABEL[x.verdict]}</span>`}</li>`).join("")
+        <i class="dot" style="background:${esc(x.hex || "#fff")}"></i><span style="flex:1">${esc(nameOf(x.sku))}${isOwnedPlacement(x) ? " · 보유품 재사용" : ""}</span>${x.verdict !== "no_fit" && onPlanWall(x) ? `<span class="badge conditional">확인 필요</span>` : shownVerdict(x.verdict) === "fit" ? "" : `<span class="badge ${shownVerdict(x.verdict)}">${LABEL[x.verdict]}</span>`}</li>`).join("")
       : `<li class="muted">아직 없어요. 왼쪽에서 가전이나 가구를 골라 3D에 놓아 보세요.</li>`;
     document.querySelectorAll("#pls [data-sel]").forEach((li) => (li.onclick = () => focusPlacement(li.dataset.sel)));
     const gone = project.scene_state.hidden_objects || [];
@@ -2997,8 +3005,8 @@ export async function customer(pid) {
   const kit = kitchenFlow({
     pid, api, say, log: botLog, toast,
     thumb: (sku) => familyOf(sku)?.variants.find((v) => v.sku === sku)?.thumb || null,
-    preview: (ss) => { if (!kitReal) kitReal = project.scene_state; selPl = null; selObj = null; multi = new Set(); project.scene_state = ss; studio.classList.add("kit-on"); draw(); renderInspector(); },
-    restore: () => { if (kitReal) project.scene_state = kitReal; kitReal = null; studio.classList.remove("kit-on"); draw(); },
+    preview: (ss) => { if (!kitReal) kitReal = project.scene_state; selPl = null; selObj = null; multi = new Set(); project.scene_state = ss; viewer.setHomeMarks(homeMarks(homeInfo, ss.placements)); studio.classList.add("kit-on"); draw(); renderInspector(); },
+    restore: () => { if (kitReal) project.scene_state = kitReal; kitReal = null; viewer.setHomeMarks(homeMarks(homeInfo, project.scene_state.placements)); studio.classList.remove("kit-on"); draw(); },
     applied: async () => { kitReal = null; studio.classList.remove("kit-on"); await refresh(true); },
     openRun: (start) => openRun(start),
     closeBot: () => openBot(false), openBot: () => openBot(true), bar: kitBar,
@@ -3825,7 +3833,7 @@ export async function customer(pid) {
     if (!studio.isConnected) return; // 화면을 떠난 뒤 늦게 온 응답은 그리지 않는다
     version = v;
     [project, room, zones, ROOMS, homeInfo] = got;
-    viewer.setHomeMarks(homeMarks(homeInfo));
+    viewer.setHomeMarks(homeMarks(homeInfo, project.scene_state.placements));
     // 창은 한 번에 하나만 (지예 고객 점검, 2026-12-04): 도면 맞추기 → 우리 집 질문 → 둘러보기 안내 차례로
     const fpAt = project.floorplan?.uploaded_at;
     const needFit = !!(project.floorplan?.place && fpAt && uiState(pid).planFitAsked !== fpAt);

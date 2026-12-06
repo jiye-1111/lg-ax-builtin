@@ -89,6 +89,32 @@ def test_qty_multiplies_price():
     assert s["subtotal_krw"] == 8_300_000
 
 
+def test_one_owned_and_one_new_same_model_charges_only_new_unit():
+    s = price_summary(items(("refrigerator", "A"), qty=2), PRICES, [], owned=["A"], today="2026-12-01")
+    assert s["subtotal_krw"] == 4_150_000
+    assert s["rows"][0]["owned_qty"] == s["rows"][0]["purchase_qty"] == 1
+    assert s["rows"][0]["owned"] is False  # mixed row still has a purchase
+
+
+def test_explicit_purchase_overrides_legacy_owned_sku():
+    row = {**items(("refrigerator", "A"))[0], "owned_ids": []}
+    s = price_summary([row], PRICES, [], owned=["A"], today="2026-12-01")
+    assert s["subtotal_krw"] == 4_150_000
+
+
+def test_owned_without_market_price_needs_no_purchase_price():
+    row = {**items(("cooktop", "X"))[0], "owned_ids": ["own1"]}
+    s = price_summary([row], PRICES, [], owned=[], today="2026-12-01")
+    assert s["complete"] is True and s["subtotal_krw"] == 0
+    assert s["rows"][0]["line_krw"] == 0
+
+
+def test_case_identity_includes_reuse_selection():
+    new = {**items(("refrigerator", "A"))[0], "owned_ids": []}
+    reused = {**new, "owned_ids": ["own1"]}
+    assert case_id([new]) != case_id([reused])
+
+
 # ---- 순위: 배치 가능 → 동선 → 색상 (가중 평균 아님) ----
 def case(cid, tier, path=None, door_block=False, colour=None):
     return {"case_id": cid, "check": {"tier": tier}, "flow": None if path is None else {"length_m": path, "door_blocks": door_block, "reachable": True},

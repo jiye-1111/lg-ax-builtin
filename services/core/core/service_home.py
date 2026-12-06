@@ -282,8 +282,9 @@ class HomeMixin:
     def _owned_obstacles(self, p: dict, exclude: str | None = None) -> list[dict]:
         """'현재 위치 유지' + 위치를 찍은 보유 가전 → 겹침을 보는 장애물. 옮길 수 있는 가전은 막지 않는다."""
         out = []
+        linked = {x.get("source_owned_id") for x in p["scene_state"]["placements"]}
         for o in (p["scene_state"].get("home") or {}).get("owned") or []:
-            if not o.get("keep") or not o.get("place") or o["id"] == exclude:
+            if not o.get("keep") or not o.get("place") or o["id"] == exclude or o["id"] in linked:
                 continue
             out.append({"placement_id": o["id"], "sku": f"owned:{o['category']}", "center_xz": o["place"]["center_xz"],
                         "yaw_rad": o["place"]["yaw_rad"], "size_m": o.get("size_m") or list(FALLBACK_SIZE_M), "base_m": 0.0,
