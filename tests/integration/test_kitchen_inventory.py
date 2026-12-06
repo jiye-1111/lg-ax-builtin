@@ -72,6 +72,26 @@ def test_reuse_and_purchase_units_survive_preview_apply_and_reload(env):
     assert sorted(p["purchase_source"] for p in got) == ["new", "owned"]
     assert sum(p.get("source_owned_id") == oid for p in got) == 1
     assert c.get(url + "/kitchen").json()["reuse"][A] == [oid]
+    # Editing the cabinet with the same appliance must retain ownership.
+    old = next(p for p in got if p.get("source_owned_id") == oid)
+    svc.set_cabinet_appliance(url.rsplit("/", 1)[1], old["in_cab"], A)
+    restored = next(p for p in c.get(url).json()["scene_state"]["placements"] if p["placement_id"] == old["placement_id"])
+    assert restored["purchase_source"] == "owned" and restored["source_owned_id"] == oid
+
+
+def test_fixed_or_removed_owned_item_cannot_be_silently_reused(env):
+    c, url, oid, _ = env
+    r = c.patch(url + f"/owned/{oid}", json={"place": {"center_xz": [1.0, 1.0]}})
+    assert r.status_code == 200, r.text
+    before = c.get(url).json()["scene_state"]["placements"]
+    body = {"slot": "refrigerator", "skus": [A], "reuse": {A: [oid]}}
+    assert c.put(url + "/kitchen/picks", json=body).status_code == 422
+    c.patch(url + f"/owned/{oid}", json={"keep": False})
+    assert c.put(url + "/kitchen/picks", json=body).status_code == 200
+    cid = c.post(url + "/kitchen/cases").json()["cases"][0]["case_id"]
+    c.put(url + "/home/profile", json={"owned": []})
+    assert c.post(url + f"/kitchen/cases/{cid}/apply", json={}).status_code == 422
+    assert c.get(url).json()["scene_state"]["placements"] == before
 
 
 def test_same_sku_can_be_explicitly_bought_again(env):

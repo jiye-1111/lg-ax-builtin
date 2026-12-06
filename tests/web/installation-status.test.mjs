@@ -51,6 +51,8 @@ test("Hauni and selected-product badges do not claim overall installation approv
   const remodel = await readFile(new URL("../../apps/web/js/remodel.js", import.meta.url), "utf8");
   assert.equal(/ok:\s*\["설치 가능"/.test(kitchen), false);
   assert.equal(/conditional:\s*"배치가 가능합니다!/.test(remodel), false);
+  assert.equal(remodel.includes('설치하기 어려운 자리는 없어요'), false);
+  assert.equal(remodel.includes('["conditional", "unknown"].includes(x.verdict)'), true);
 });
 
 test("studio theme and 3D use amber instead of green for conditional", async () => {

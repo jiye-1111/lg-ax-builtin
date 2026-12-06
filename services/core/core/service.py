@@ -1982,6 +1982,8 @@ class Service(ComboMixin, PhotorealMixin, LifeMixin, AddonMixin, CabinetMixin, R
         if sku is not None and sku != x["sku"] and is_decor(x["sku"]):
             raise Invalid("꾸미기 가구는 다른 것으로 바꿀 수 없어요")
         if sku is not None and sku != x["sku"]:
+            if x.get("purchase_source") == "owned":
+                raise Invalid("보유품의 모델을 바꿀 수 없어요. 다른 모델을 구매하려면 새 제품으로 추가해 주세요")
             # 색·재질 바꾸기 = 같은 모델 안의 다른 SKU로 바꾸기 (모양·치수가 같아서 자리는 그대로)
             if self.catalog.family_of(sku) is not self.catalog.family_of(x["sku"]):
                 raise Invalid(f"{x['sku']}와 같은 모델이 아니라 바꿀 수 없음: {sku}")

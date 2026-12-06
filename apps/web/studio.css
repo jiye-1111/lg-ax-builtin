@@ -530,7 +530,7 @@
 :root {
   /* 판정 색은 예외: 들어가면 초록, 안 들어가면 빨강 (지예: 3D에서 초록/빨강으로 판단) */
   --fit: #1e7a4f; --fit-bg: #e2f2e8;
-  --cond: #1e7a4f; --cond-bg: #e2f2e8;
+  --cond: #9a6400; --cond-bg: #fbefd6;
   --nofit: #b3261e; --nofit-bg: #fbe9e7;
   --unk: var(--graphite);
 }
@@ -1605,6 +1605,15 @@ body:has(.studio.app :is(.order-sheet, .pd-modal):not([hidden])) .bot { display:
 .bot-log .msg.kit.busy { opacity: .55; pointer-events: none; }
 .kit-need { margin: 8px 0 10px; }
 .kit-slot { margin: 12px 0 4px; }
+.kit-inventory { padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
+.kit-inventory h4 { margin: 0 0 6px; font-size: 13px; }
+.kit-inventory ul { margin: 0; padding-left: 18px; font-size: 12px; }
+.kit-inventory li small { display: block; color: var(--graphite); }
+.kit-slot h4 label { font-size: 11px; font-weight: 400; }
+.kit-slot h4 select { padding: 2px 4px; width: auto; }
+.kit-reuse { padding: 6px 8px; font-size: 12px; border-left: 2px solid var(--line); margin: 2px 4px 8px; }
+.kit-reuse > small, .kit-reuse label { display: block; margin: 3px 0; line-height: 1.5; }
+.kit-reuse input { width: auto; margin-right: 6px; }
 .kit-slot h4 { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; font-size: 13px; }
 .kit-slot h4 em { font-style: normal; font-size: 11px; color: var(--lg); }
 .kit-slot h4 small { margin-left: auto; font-weight: 400; color: var(--graphite); font-variant-numeric: tabular-nums; }
